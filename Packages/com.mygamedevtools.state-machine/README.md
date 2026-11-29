@@ -376,10 +376,12 @@ These are in Graph Toolkit, not this package:
   (`PublicDatabaseProviderImp.get_AvailableVariableTypes`), seen on the first window opened after the Editor
   starts and while an asset is being imported. The window works anyway, and reopening it is clean.
 - A state title set from code isn't saved. Titles renamed in the graph are.
-- The toolkit writes a Blackboard variable's type as `System.Int32, mscorlib` or `System.Int32,
-  System.Private.CoreLib` depending on how the graph was saved, and treats the other as a change. An opened graph
-  can show as unsaved with nothing edited, which prompts to save when entering play mode, and a graph can show a
-  diff of only those lines. Both forms load the same.
+- Saving a graph writes each Blackboard variable's type with CoreCLR's assembly name, such as `System.Int32,
+  System.Private.CoreLib`. On every script reload, the toolkit's `GraphObjectStartupMigrator` rewrites graph files
+  on disk to Mono's name, `System.Int32, mscorlib`, and opening a graph in that form marks it unsaved with nothing
+  edited, which prompts to save when entering play mode. Both forms load the same type. Commit graphs in the
+  `mscorlib` form a reload produces, so only real edits show up as changes; answering the prompt either way is
+  safe.
 
 ## Requirements
 
