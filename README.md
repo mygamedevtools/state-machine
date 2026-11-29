@@ -154,17 +154,19 @@ transition does the rest.
 *Break it and* the machine throws: starting, ticking or stopping a machine from one of its own callbacks is
 refused, because nothing could say which state is active halfway through.
 
-**5. Sibling conditions should rule each other out. `Always` is the only default.**
+**5. When sibling rules pass together, creation order decides. `Always` is the only default.**
 
 When two rules out of the same state both pass, the one created first wins, and the graph shows that order
-nowhere. `Always` is different: it's checked last, whatever order it was drawn in.
+nowhere. That's fine when either outcome is acceptable, such as two presses landing on the same step. When one of
+them must win, make the conditions exclusive. `Always` is different: it's checked last, whatever order it was
+drawn in.
 
-*Break it and* the winner is decided by the order the transitions happened to be drawn in. The editor and
-development builds tell you when it happens:
+*Break it and* a transition you meant to win can lose to one that happened to be drawn earlier. The editor and
+development builds name both, once per pair:
 
 ```
 [StateMachine] 'Character' on 'Player': 'Attacking → Combo' and 'Attacking → Moving' both passed at tick
-4120; 'Attacking → Combo' was taken because it was created first. Make their conditions exclusive.
+4120. Took 'Attacking → Combo' (created first).
 ```
 
 **6. Every object `Build()` returns is `[Serializable]`, and built from options alone.**
@@ -212,6 +214,14 @@ the step it was entered. It's the tick-based counterpart of an Animator's exit t
 state after twenty steps, and `Attack Pressed` AND `Ticks In State ≥ 8` AND `Ticks In State < 30` makes a combo
 window. On an Any State transition, it reads the active state's ticks. Like Always, it's offered to every graph.
 
+**Ticks In State vs Variable** compares the same count with an int Blackboard variable instead of a number, read
+from the context on every evaluation, so a duration can differ per character: with `EvadeTicks` bound to
+`c => c.Evade.DurationTicks`, a transition reading `Ticks In State ≥ EvadeTicks` ends each character's evade after
+its own duration. It points at the variable itself, the way Graph Toolkit's variable conditions do, so renaming the
+variable keeps it attached. Add it from the Add Condition menu, which lists the graph's int variables under **Ticks
+In State vs**, and change the variable from the dropdown in its row. Validation marks a deleted variable, one that's
+no longer an int, and one your context values don't declare (see [Context values](#context-values)).
+
 **An empty rule never fires.** Graph Toolkit already warns about a transition with no conditions, and the
 runtime agrees: an unfinished rule is not "always".
 
@@ -244,6 +254,20 @@ bindings, not copies: each comparison calls a getter shared by every machine, at
 condition class, and nothing is copied into a per-machine store.
 
 Input presses aren't values. They have to be consumed, so they stay conditions with `OnTaken`.
+
+## One graph, many characters
+
+Characters that behave alike should share a graph, even when their details differ. Put what differs on the
+context, not in the graph:
+
+- **A state that varies per character** delegates to a component on the context. One **Skill** state can start,
+  run and end whatever skill the character has, a stomp, a dash or a projectile, so three enemies share one graph
+  instead of keeping three that differ in a single state.
+- **A duration that varies per character** comes from the context through **Ticks In State vs Variable**, rather
+  than a number fixed in the graph.
+
+The graph stays the shared behaviour; the context is the character. That's rule 1 of the contract, applied to a
+whole cast.
 
 ## The driver and the clock
 
@@ -376,10 +400,12 @@ These are in Graph Toolkit, not this package:
   (`PublicDatabaseProviderImp.get_AvailableVariableTypes`), seen on the first window opened after the Editor
   starts and while an asset is being imported. The window works anyway, and reopening it is clean.
 - A state title set from code isn't saved. Titles renamed in the graph are.
-- The toolkit writes a Blackboard variable's type as `System.Int32, mscorlib` or `System.Int32,
-  System.Private.CoreLib` depending on how the graph was saved, and treats the other as a change. An opened graph
-  can show as unsaved with nothing edited, which prompts to save when entering play mode, and a graph can show a
-  diff of only those lines. Both forms load the same.
+- Saving a graph writes each Blackboard variable's type with CoreCLR's assembly name, such as `System.Int32,
+  System.Private.CoreLib`. On every script reload, the toolkit's `GraphObjectStartupMigrator` rewrites graph files
+  on disk to Mono's name, `System.Int32, mscorlib`. Both forms load the same type. Commit graphs in the `mscorlib`
+  form a reload produces, so only real edits show up as changes. A graph left open in the window through play mode
+  and script reloads can also end up flagged as unsaved with nothing edited, which prompts to save when entering
+  play mode; answering the prompt either way is safe. Reported to Unity.
 
 ## Requirements
 

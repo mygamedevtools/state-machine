@@ -593,7 +593,7 @@ MonoBehaviour:
         m_Name: Health
         m_UniqueId: 
         m_DataType:
-          m_Identification: System.Int32, System.Private.CoreLib
+          m_Identification: System.Int32, mscorlib
         m_IsExposed: 0
         m_Scope: 0
         m_ShowOnInspectorOnly: 0
@@ -615,7 +615,7 @@ MonoBehaviour:
         m_Name: PendingDamage
         m_UniqueId: 
         m_DataType:
-          m_Identification: System.Int32, System.Private.CoreLib
+          m_Identification: System.Int32, mscorlib
         m_IsExposed: 0
         m_Scope: 0
         m_ShowOnInspectorOnly: 0

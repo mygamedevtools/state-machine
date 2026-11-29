@@ -49,7 +49,7 @@ namespace MyGameDevTools.StateMachine.Tests
             RuntimeStateMachine<RecordingContext> machine = Run();
 
             LogAssert.Expect(LogType.Warning, new Regex(
-                @"'Overlap Test' on 'Player': 'Attack → Combo' and 'Attack → Again' both passed at tick 1; 'Attack → Combo' was taken because it was created first\."));
+                @"'Overlap Test' on 'Player': 'Attack → Combo' and 'Attack → Again' both passed at tick 1\. Took 'Attack → Combo' \(created first\)\."));
             machine.Tick(1); // Attack → Combo, reported
             machine.Tick(2); // Combo → Attack
             machine.Tick(3); // Attack → Combo again, already reported
