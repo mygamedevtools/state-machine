@@ -9,6 +9,12 @@ on:
 jobs:
   create-release:
     name: Release
+    # This repository's default token is read-only. semantic-release pushes the release commit and tags, and comments
+    # on released issues and pull requests; packaging pushes the upm branch and uploads release assets.
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
     uses: mygamedevtools/unity-package-ci/.github/workflows/versioning-semver.yml@v1
     with:
       package-path: Packages/com.mygamedevtools.state-machine

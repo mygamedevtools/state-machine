@@ -9,6 +9,12 @@ on:
 jobs:
   test:
     name: Tests
+    # This repository's default token is read-only. game-ci reports results as a check run, and a failed scheduled run
+    # opens an issue.
+    permissions:
+      contents: read
+      checks: write
+      issues: write
     uses: mygamedevtools/unity-package-ci/.github/workflows/test.yml@v1
     with:
       # The Graph Toolkit state machine API this package builds on starts in 6000.7.
