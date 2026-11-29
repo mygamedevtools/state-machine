@@ -13,16 +13,6 @@
     overflow: hidden;
 }
 
-/* The kit's `.mgt-rule > VisualElement` outranks its single-class segment modifiers, so every segment comes out in
-   the first stripe color. Restate the second and third at matching specificity until the kit fixes it. */
-.mgt-rule > .mgt-rule__segment--2 {
-    background-color: var(--mgt-color-stripe-2);
-}
-
-.mgt-rule > .mgt-rule__segment--3 {
-    background-color: var(--mgt-color-stripe-3);
-}
-
 .ellen-hud__body {
     padding: 14px 16px 16px 16px;
 }
