@@ -1,0 +1,58 @@
+using System;
+using MyGameDevTools.StateMachine.Editor;
+using Unity.GraphToolkit.Editor;
+using UnityEditor.AssetImporters;
+
+namespace MyGameDevTools.StateMachine.Tests
+{
+    [Serializable, StateMachine(Extension)]
+    public sealed class TestGraph : StateMachineGraph<RecordingContext>
+    {
+        public const string Extension = "smtestgraph";
+    }
+
+    [ScriptedImporter(1, TestGraph.Extension)]
+    public sealed class TestGraphImporter : StateMachineImporter<TestGraph> { }
+
+    /// <summary>A state whose runtime counterpart logs under the name set in its option.</summary>
+    [Serializable]
+    public sealed class NamedState : State, IStateBuilder<RecordingContext>
+    {
+        public const string NameOption = "Log Name";
+
+        protected override void OnDefineOptions(IOptionDefinitionContext context) =>
+            context.AddOption<string>(NameOption).WithDefaultValue("Unnamed").Build();
+
+        public RuntimeState<RecordingContext> Build() => new RecordingState(this.Option<string>(NameOption));
+    }
+
+    [Serializable, Condition("Flag")]
+    public sealed class FlagConditionNode : Condition<string>, IConditionBuilder<RecordingContext>
+    {
+        public RuntimeCondition<RecordingContext> Build() => new FlagCondition(Value);
+    }
+
+    [Serializable, Condition("Press")]
+    public sealed class PressConditionNode : Condition<string>, IConditionBuilder<RecordingContext>
+    {
+        public RuntimeCondition<RecordingContext> Build() => new PressCondition(Value);
+    }
+
+    /// <summary>Offered to the graph by auto-inclusion, but builds nothing.</summary>
+    [Serializable]
+    public sealed class NotBuildingState : State { }
+
+    [Serializable]
+    public sealed class UnserializableRuntimeState : State, IStateBuilder<RecordingContext>
+    {
+        public RuntimeState<RecordingContext> Build() => new Unserializable();
+
+        public sealed class Unserializable : RuntimeState<RecordingContext> { }
+    }
+
+    [Serializable]
+    public sealed class ThrowingBuildState : State, IStateBuilder<RecordingContext>
+    {
+        public RuntimeState<RecordingContext> Build() => throw new InvalidOperationException("no config");
+    }
+}

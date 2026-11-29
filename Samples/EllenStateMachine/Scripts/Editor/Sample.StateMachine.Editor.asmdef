@@ -1,0 +1,49 @@
+{
+    "name": "Sample.StateMachine.Editor",
+    "rootNamespace": "MyGameDevTools.StateMachine.Samples.Editor",
+    "references": [
+        "Sample.StateMachine",
+        "MyGameDevTools.StateMachine",
+        "MyGameDevTools.StateMachine.Editor",
+        "Unity.RenderPipelines.Core.Editor",
+        "Unity.RenderPipelines.Core.Runtime",
+        "Unity.RenderPipelines.Universal.Editor",
+        "Unity.RenderPipelines.Universal.Runtime",
+        "Unity.RenderPipelines.HighDefinition.Editor",
+        "Unity.RenderPipelines.HighDefinition.Runtime"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "STATEMACHINE_SAMPLE_FIXEDINPUT"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.mygamedevtools.fixed-input",
+            "expression": "",
+            "define": "STATEMACHINE_SAMPLE_FIXEDINPUT"
+        },
+        {
+            "name": "com.unity.render-pipelines.core",
+            "expression": "12.1",
+            "define": "CONVERT_MATERIALS"
+        },
+        {
+            "name": "com.unity.render-pipelines.high-definition",
+            "expression": "12.1",
+            "define": "CONVERT_HDRP"
+        },
+        {
+            "name": "com.unity.render-pipelines.universal",
+            "expression": "12.1",
+            "define": "CONVERT_URP"
+        }
+    ],
+    "noEngineReferences": false
+}

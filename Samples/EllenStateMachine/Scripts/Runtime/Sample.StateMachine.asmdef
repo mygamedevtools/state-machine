@@ -1,0 +1,26 @@
+{
+    "name": "Sample.StateMachine",
+    "rootNamespace": "MyGameDevTools.StateMachine.Samples",
+    "references": [
+        "MyGameDevTools.StateMachine",
+        "MyGameDevTools.FixedInput",
+        "Unity.InputSystem"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "STATEMACHINE_SAMPLE_FIXEDINPUT"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.mygamedevtools.fixed-input",
+            "expression": "",
+            "define": "STATEMACHINE_SAMPLE_FIXEDINPUT"
+        }
+    ],
+    "noEngineReferences": false
+}

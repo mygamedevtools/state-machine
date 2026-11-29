@@ -1,0 +1,25 @@
+{
+    "name": "MyGameDevTools.StateMachine.FixedInput",
+    "rootNamespace": "MyGameDevTools.StateMachine.FixedInput",
+    "references": [
+        "MyGameDevTools.StateMachine",
+        "MyGameDevTools.FixedInput"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "STATEMACHINE_FIXEDINPUT"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.mygamedevtools.fixed-input",
+            "expression": "",
+            "define": "STATEMACHINE_FIXEDINPUT"
+        }
+    ],
+    "noEngineReferences": false
+}
