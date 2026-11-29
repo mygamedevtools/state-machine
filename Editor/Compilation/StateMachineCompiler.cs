@@ -247,6 +247,9 @@ namespace MyGameDevTools.StateMachine.Editor
                         problem = null;
                         return true;
 
+                    case TicksInStateVariableCondition ticksVsVariable:
+                        return TryCompileTicksVsVariable(ticksVsVariable, out node, out problem);
+
                     case AlwaysCondition _:
                         problem = "Always must be the only condition in its rule.";
                         return false;
@@ -269,6 +272,44 @@ namespace MyGameDevTools.StateMachine.Editor
                 }
 
                 node = _builder.Condition(runtime);
+                problem = null;
+                return true;
+            }
+
+            bool TryCompileTicksVsVariable(TicksInStateVariableCondition condition, out int node, out string problem)
+            {
+                node = -1;
+                if (!condition.Value.isValid)
+                {
+                    problem = "Ticks In State vs Variable has no variable: pick an int Blackboard variable in its row.";
+                    return false;
+                }
+
+                IVariable variable = _graph.GetVariables().FirstOrDefault(v => v.ID == condition.Value);
+                if (variable == null)
+                {
+                    problem = "Ticks In State vs Variable compares with a variable that was deleted: pick another in its row.";
+                    return false;
+                }
+
+                if (variable.DataType != typeof(int))
+                {
+                    problem = $"Ticks In State vs Variable compares with '{variable.Name}', which is now a {variable.DataType?.Name}; it needs an int.";
+                    return false;
+                }
+
+                if (!ResolveValues(out problem))
+                    return false;
+
+                // The condition follows the variable by ID; the variable itself binds to a context value by name, as
+                // every Blackboard variable does.
+                if (!_values.Any(v => v.Name == variable.Name && v.Type == typeof(int)))
+                {
+                    problem = $"the variable '{variable.Name}' isn't an int value of {_valuesType.Name}. Rename it to one of: {string.Join(", ", _values.Where(v => v.Type == typeof(int)).Select(v => v.Name))}.";
+                    return false;
+                }
+
+                node = _builder.TicksInState(ContextValueBinding.ToRuntime(condition.Comparison), variable.Name);
                 problem = null;
                 return true;
             }

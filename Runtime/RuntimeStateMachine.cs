@@ -246,8 +246,8 @@ namespace MyGameDevTools.StateMachine
                 string skipped = $"{from} → {_asset.GetStateName(other.Target)}";
                 string owner = string.IsNullOrEmpty(_owner) ? string.Empty : $" on '{_owner}'";
                 Debug.LogWarning(
-                    $"[StateMachine] '{_asset.name}'{owner}: '{taken}' and '{skipped}' both passed at tick {info.Tick}; " +
-                    $"'{taken}' was taken because it was created first. Make their conditions exclusive.",
+                    $"[StateMachine] '{_asset.name}'{owner}: '{taken}' and '{skipped}' both passed at tick {info.Tick}. " +
+                    $"Took '{taken}' (created first).",
                     _debugContext);
             }
         }
@@ -267,7 +267,12 @@ namespace MyGameDevTools.StateMachine
                 case ConditionNodeKind.TicksInState:
                 {
                     ref readonly TickLeaf ticks = ref _asset.Ticks[n.Leaf];
-                    return Compare(info.TicksInState.CompareTo(ticks.Operand), ticks.Comparison);
+                    if (!ticks.ReadsValue)
+                        return Compare(info.TicksInState.CompareTo(ticks.Operand), ticks.Comparison);
+
+                    // Widened, so a negative value compares as less than any number of ticks rather than wrapping.
+                    long operand = typed.IntValues[ticks.ValueLeaf](_context);
+                    return Compare(((long)info.TicksInState).CompareTo(operand), ticks.Comparison);
                 }
 
                 case ConditionNodeKind.And:
