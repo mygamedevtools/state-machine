@@ -1,0 +1,70 @@
+{
+  "link.title.Docs": {
+    "message": "Docs",
+    "description": "The title of the footer links column with title=Docs in the footer"
+  },
+  "link.title.Concepts": {
+    "message": "Conceitos",
+    "description": "The title of the footer links column with title=Concepts in the footer"
+  },
+  "link.title.Links": {
+    "message": "Links",
+    "description": "The title of the footer links column with title=Links in the footer"
+  },
+  "link.title.Support": {
+    "message": "Suporte",
+    "description": "The title of the footer links column with title=Support in the footer"
+  },
+  "link.item.label.Welcome": {
+    "message": "Boas Vindas",
+    "description": "The label of footer link with label=Welcome linking to /docs/intro"
+  },
+  "link.item.label.Installation": {
+    "message": "Instalação",
+    "description": "The label of footer link with label=Installation linking to /docs/getting-started/installation"
+  },
+  "link.item.label.Basic Usage": {
+    "message": "Guia Básico",
+    "description": "The label of footer link with label=Basic Usage linking to /docs/getting-started/basic-usage"
+  },
+  "link.item.label.The Contract": {
+    "message": "O Contrato",
+    "description": "The label of footer link with label=The Contract linking to /docs/advanced-usage/the-contract"
+  },
+  "link.item.label.One Tick": {
+    "message": "Um Tick",
+    "description": "The label of footer link with label=One Tick linking to /docs/advanced-usage/one-tick"
+  },
+  "link.item.label.Context Values": {
+    "message": "Valores de Contexto",
+    "description": "The label of footer link with label=Context Values linking to /docs/advanced-usage/context-values"
+  },
+  "link.item.label.GitHub": {
+    "message": "GitHub",
+    "description": "The label of footer link with label=GitHub linking to https://github.com/mygamedevtools/state-machine"
+  },
+  "link.item.label.fixed-input": {
+    "message": "fixed-input",
+    "description": "The label of footer link with label=fixed-input linking to https://fixed-input.mygamedevtools.com"
+  },
+  "link.item.label.Changelog": {
+    "message": "Changelog",
+    "description": "The label of footer link with label=Changelog linking to https://github.com/mygamedevtools/state-machine/blob/main/CHANGELOG.md"
+  },
+  "link.item.label.Troubleshooting": {
+    "message": "Soluções de Problemas",
+    "description": "The label of footer link with label=Troubleshooting linking to /docs/troubleshooting"
+  },
+  "link.item.label.Report an Issue": {
+    "message": "Reportar um Problema",
+    "description": "The label of footer link with label=Report an Issue linking to https://github.com/mygamedevtools/state-machine/issues/new"
+  },
+  "copyright": {
+    "message": "Copyright © 2026 My Gamedev Tools. Feito com Docusaurus.",
+    "description": "The footer copyright"
+  },
+  "logo.alt": {
+    "message": "My Gamedev Tools",
+    "description": "The alt text of footer logo"
+  }
+}

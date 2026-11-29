@@ -1,0 +1,56 @@
+---
+sidebar_position: 1
+description: Como instalar o pacote My State Machine.
+---
+
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+
+# Instalação
+
+Você pode instalar o pacote via **Git** ou **Tarball**. Ele precisa do Unity `6000.7` ou mais recente, por causa da API de máquinas de estados do Graph Toolkit, e de nenhum outro pacote.
+
+As versões são assinadas com a [assinatura de pacotes do UPM](https://docs.unity3d.com/6000.3/Documentation/Manual/upm-signature.html), que o **Package Manager** verifica. O método que você escolher determina se você recebe essa assinatura:
+
+| Método | Assinatura |
+|---|---|
+| **Tarball** | Assinado |
+| **Git** | Sem assinatura, sempre |
+
+<Tabs defaultValue={(() => {
+          if (typeof window !== "undefined") {
+              const hash = window.location.hash.replace("#", "").toLowerCase();
+              return ["git", "tarball"].includes(hash) ? hash : "git";
+          }
+          return "git";
+      })()}>
+<TabItem value="git" label="Git" default>
+
+Requer [Git](https://git-scm.com/) instalado e disponível no PATH.
+
+1. Abra `Window/Package Manager`.
+2. Clique em <kbd>+</kbd>.
+3. Selecione `Install package from git URL...`.
+4. Cole `https://github.com/mygamedevtools/state-machine.git#upm` no campo de URL.
+5. Clique em `Add`.
+
+Para fixar uma versão, use a tag dela no lugar do branch, por exemplo `https://github.com/mygamedevtools/state-machine.git#upm/0.2.0`.
+</TabItem>
+
+<TabItem value="tarball" label="Tarball">
+
+1. Escolha a [versão](https://github.com/mygamedevtools/state-machine/releases) que você quer instalar e baixe o arquivo `com.mygamedevtools.state-machine-<release>.tgz`.
+2. Abra `Window/Package Manager`.
+3. Clique em <kbd>+</kbd>.
+4. Selecione `Install package from tarball...`.
+5. Selecione o arquivo `com.mygamedevtools.state-machine-<release>.tgz` que você baixou.
+</TabItem>
+</Tabs>
+
+## Adicionando o fixed-input {/* #adding-fixed-input */}
+
+O pacote funciona sozinho, com um relógio que conta passos fixos. Se o seu input vem do [fixed-input](https://fixed-input.mygamedevtools.com), instale-o também, do mesmo jeito, a partir de `https://github.com/mygamedevtools/fixed-input.git#upm`. Não é preciso mais nada: um assembly extra é compilado automaticamente e aponta o driver para o relógio do fixed-input. Veja [Com o fixed-input](../advanced-usage/fixed-input.md).
+
+:::info[Exemplos]
+O exemplo, incluindo a arte do 3D Game Kit, não é importado junto com o pacote. Importe o **Ellen State Machine** pela aba **Samples** do pacote no **Package Manager** quando quiser usá-lo. Ele requer o fixed-input e o Input System. Veja [Ellen State Machine](../samples/ellen-state-machine.md).
+:::

@@ -1,0 +1,50 @@
+.lead {
+  color: var(--mgt-color-text-muted);
+  margin-bottom: 2rem;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2rem;
+  align-items: start;
+}
+
+.column {
+  min-width: 0;
+}
+
+/* Captions line up with what they introduce, rather than floating centred above it. */
+.caption {
+  color: var(--mgt-color-text-muted);
+  margin-bottom: 0.6rem;
+  font-size: 0.95rem;
+}
+
+.points {
+  margin: 2rem 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1.5rem;
+}
+
+.points li {
+  color: var(--mgt-color-text-muted);
+  font-size: 0.95rem;
+  line-height: 1.55;
+}
+
+.points b {
+  display: block;
+  color: var(--mgt-color-text);
+  margin-bottom: 0.2rem;
+}
+
+@media (max-width: 996px) {
+  .layout,
+  .points {
+    grid-template-columns: 1fr;
+  }
+}

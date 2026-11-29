@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://state-machine.mygamedevtools.com/sitemap.xml
+Sitemap: https://state-machine.mygamedevtools.com/pt-BR/sitemap.xml

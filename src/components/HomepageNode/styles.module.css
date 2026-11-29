@@ -1,0 +1,83 @@
+.lead {
+  color: var(--mgt-color-text-muted);
+  margin-bottom: 2rem;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  gap: 2rem;
+  align-items: center;
+}
+
+/* Three node cards, stacked and slightly fanned, the way they'd sit in the graph. */
+.nodes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.node {
+  border: 1px solid var(--mgt-color-border);
+  border-left: 3px solid var(--mgt-color-text-muted);
+  border-radius: var(--mgt-radius-md);
+  background: var(--mgt-color-surface);
+  padding: 0.6rem 0.9rem 0.7rem;
+  font-size: 0.85rem;
+}
+
+.node:nth-child(2) {
+  margin-left: 1.5rem;
+}
+
+.node:nth-child(3) {
+  margin-left: 3rem;
+}
+
+.selected {
+  border-color: var(--mgt-color-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mgt-color-accent) 20%, transparent);
+}
+
+.nodeHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.4rem;
+}
+
+.nodeTitle {
+  font-weight: 600;
+  color: var(--mgt-color-text);
+}
+
+.nodeType {
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 0.68rem;
+  color: var(--mgt-color-text-muted);
+}
+
+.option {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.12rem 0;
+  color: var(--mgt-color-text-muted);
+  border-top: 1px dashed var(--mgt-color-border);
+}
+
+.optionValue {
+  font-family: var(--ifm-font-family-monospace);
+  color: var(--mgt-color-text);
+}
+
+.code {
+  min-width: 0;
+}
+
+@media (max-width: 996px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+}

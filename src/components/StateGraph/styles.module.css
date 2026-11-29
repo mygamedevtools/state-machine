@@ -1,0 +1,150 @@
+/* A graph drawn on a dotted canvas, like Graph Toolkit's, in the site's tokens. */
+
+.graph {
+  display: block;
+  width: 100%;
+  height: auto;
+  font-family: var(--ifm-font-family-base);
+  overflow: visible;
+}
+
+.edge {
+  fill: none;
+  stroke: var(--mgt-color-text-muted);
+  stroke-opacity: 0.45;
+  stroke-width: 1.5;
+  transition: stroke 150ms linear, stroke-opacity 150ms linear;
+}
+
+.arrow {
+  fill: var(--mgt-color-text-muted);
+  fill-opacity: 0.6;
+}
+
+/* The transition taken last, in green, the way live highlighting draws it in the editor. */
+.edgeTaken {
+  stroke: var(--mgt-color-success);
+  stroke-opacity: 1;
+  stroke-width: 2.25;
+}
+
+.arrowTaken {
+  fill: var(--mgt-color-success);
+}
+
+.box {
+  fill: var(--mgt-color-surface);
+  stroke: var(--mgt-color-border);
+  stroke-width: 1.5;
+  transition: stroke 150ms linear;
+}
+
+.accent {
+  fill: var(--mgt-color-text-muted);
+  fill-opacity: 0.5;
+}
+
+.label {
+  fill: var(--mgt-color-text);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.ticks {
+  fill: var(--mgt-color-accent);
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 9.5px;
+}
+
+/* Entry and Any State: the package's two built-in states, set apart from the game's own. */
+.entry .box {
+  fill: var(--mgt-color-success-bg);
+  stroke: var(--mgt-color-success-border);
+}
+
+.any .box {
+  fill: var(--mgt-color-info-bg);
+  stroke: var(--mgt-color-info-border);
+}
+
+.entry .label,
+.any .label {
+  font-size: 11px;
+  font-weight: 500;
+}
+
+/* The active state: its accent lights up and its outline breathes. */
+.active .box {
+  stroke: var(--mgt-color-accent);
+  stroke-width: 2;
+}
+
+.active .accent {
+  fill: var(--mgt-color-accent);
+  fill-opacity: 1;
+}
+
+.glow {
+  fill: none;
+  stroke: var(--mgt-color-accent);
+  stroke-width: 2;
+  animation: breathe 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes breathe {
+  from {
+    stroke-opacity: 0.05;
+  }
+  to {
+    stroke-opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glow {
+    animation: none;
+    stroke-opacity: 0.3;
+  }
+}
+
+.pill rect {
+  fill: var(--mgt-color-bg);
+  stroke: var(--mgt-color-border);
+}
+
+.pill text {
+  fill: var(--mgt-color-text-muted);
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 10px;
+}
+
+.pillTaken rect {
+  stroke: var(--mgt-color-success);
+}
+
+.pillTaken text {
+  fill: var(--mgt-color-text);
+}
+
+.token circle {
+  fill: var(--token);
+  stroke: var(--mgt-color-bg);
+  stroke-width: 2;
+}
+
+.token text {
+  fill: var(--mgt-color-bg);
+  font-family: var(--ifm-font-family-monospace);
+  font-size: 9.5px;
+  font-weight: 700;
+}
+
+/* The canvas behind a graph: Graph Toolkit's dotted grid, in the border token. */
+.canvas {
+  border: 1px solid var(--mgt-color-border);
+  border-radius: var(--mgt-radius-md);
+  background-color: var(--mgt-color-bg);
+  background-image: radial-gradient(var(--mgt-color-border) 1px, transparent 1.2px);
+  background-size: 18px 18px;
+  padding: 1.25rem 1.25rem 1rem;
+}
