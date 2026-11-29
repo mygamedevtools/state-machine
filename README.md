@@ -84,20 +84,26 @@ To pin a version, use its tag instead of the branch: `https://github.com/mygamed
 
 ## 📚 Documentation
 
-The detailed documentation lives in the [package README](Packages/com.mygamedevtools.state-machine/README.md):
-setting up a machine, [the contract](Packages/com.mygamedevtools.state-machine/README.md#the-contract), what
-happens in [one tick](Packages/com.mygamedevtools.state-machine/README.md#one-tick), context values, the driver and
-the clock, and the diagnostics.
+The detailed documentation, including setting up a machine, the contract, what happens in one tick, simulation and
+presentation, context values, the driver and the clock, diagnostics and a walkthrough of the sample, is available in
+the [official documentation](https://state-machine.mygamedevtools.com/).
+
+Start with [Basic Usage](https://state-machine.mygamedevtools.com/docs/getting-started/basic-usage) to set up a
+machine, or [The Contract](https://state-machine.mygamedevtools.com/docs/advanced-usage/the-contract) for the six
+rules every state and condition follows.
 
 ## 🤝 Contributing
 
 We welcome contributions! Please check our [contribution guidelines](./CONTRIBUTING.md).
 
+The documentation site lives on the [`docs`](https://github.com/mygamedevtools/state-machine/tree/docs) branch, so
+open documentation pull requests against it rather than `main`.
+
 ## 🎮 Sample
 
 **Ellen State Machine** rebuilds the 3D Game Kit's Ellen around a graph: locomotion, a jump and landing, a four-hit
 combo with Ticks In State windows, hits and death through Any State, and respawn. It requires fixed-input, and the
-[package README](Packages/com.mygamedevtools.state-machine/README.md#sample) walks through the graph.
+[documentation](https://state-machine.mygamedevtools.com/docs/samples/ellen-state-machine) walks through the graph.
 
 ## 📄 License
 
