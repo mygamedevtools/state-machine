@@ -154,17 +154,19 @@ transition does the rest.
 *Break it and* the machine throws: starting, ticking or stopping a machine from one of its own callbacks is
 refused, because nothing could say which state is active halfway through.
 
-**5. Sibling conditions should rule each other out. `Always` is the only default.**
+**5. When sibling rules pass together, creation order decides. `Always` is the only default.**
 
 When two rules out of the same state both pass, the one created first wins, and the graph shows that order
-nowhere. `Always` is different: it's checked last, whatever order it was drawn in.
+nowhere. That's fine when either outcome is acceptable, such as two presses landing on the same step. When one of
+them must win, make the conditions exclusive. `Always` is different: it's checked last, whatever order it was
+drawn in.
 
-*Break it and* the winner is decided by the order the transitions happened to be drawn in. The editor and
-development builds tell you when it happens:
+*Break it and* a transition you meant to win can lose to one that happened to be drawn earlier. The editor and
+development builds name both, once per pair:
 
 ```
 [StateMachine] 'Character' on 'Player': 'Attacking → Combo' and 'Attacking → Moving' both passed at tick
-4120; 'Attacking → Combo' was taken because it was created first. Make their conditions exclusive.
+4120. Took 'Attacking → Combo' (created first).
 ```
 
 **6. Every object `Build()` returns is `[Serializable]`, and built from options alone.**

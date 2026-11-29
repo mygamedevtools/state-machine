@@ -246,8 +246,8 @@ namespace MyGameDevTools.StateMachine
                 string skipped = $"{from} → {_asset.GetStateName(other.Target)}";
                 string owner = string.IsNullOrEmpty(_owner) ? string.Empty : $" on '{_owner}'";
                 Debug.LogWarning(
-                    $"[StateMachine] '{_asset.name}'{owner}: '{taken}' and '{skipped}' both passed at tick {info.Tick}; " +
-                    $"'{taken}' was taken because it was created first. Make their conditions exclusive.",
+                    $"[StateMachine] '{_asset.name}'{owner}: '{taken}' and '{skipped}' both passed at tick {info.Tick}. " +
+                    $"Took '{taken}' (created first).",
                     _debugContext);
             }
         }
