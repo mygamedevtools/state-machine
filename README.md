@@ -89,14 +89,6 @@ setting up a machine, [the contract](Packages/com.mygamedevtools.state-machine/R
 happens in [one tick](Packages/com.mygamedevtools.state-machine/README.md#one-tick), context values, the driver and
 the clock, and the diagnostics.
 
-## 🗂 Repository layout
-
-- `Packages/com.mygamedevtools.state-machine`: the package.
-- `docs/img`: the README banner.
-- `.github/workflows`: tests and releases, calling the shared
-  [unity-package-ci](https://github.com/mygamedevtools/unity-package-ci) workflows.
-- Everything else is the Unity 6000.7 host project used to develop and test it.
-
 ## 🤝 Contributing
 
 We welcome contributions! Please check our [contribution guidelines](./CONTRIBUTING.md).
