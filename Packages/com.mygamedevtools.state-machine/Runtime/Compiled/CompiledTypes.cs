@@ -45,12 +45,23 @@ namespace MyGameDevTools.StateMachine
         TicksInState,
     }
 
-    /// <summary>The built-in Ticks In State condition: how long the active state has run, compared with a constant.</summary>
+    /// <summary>
+    /// The built-in Ticks In State conditions: how long the active state has run, compared with a constant, or with a
+    /// context value read on every evaluation (Ticks In State vs Variable).
+    /// </summary>
     [Serializable]
     internal struct TickLeaf
     {
         public ValueComparison Comparison;
+
+        /// <summary>The constant compared against, when <see cref="ReadsValue"/> is false.</summary>
         public uint Operand;
+
+        /// <summary>Whether the operand is the int context value of value leaf <see cref="ValueLeaf"/>.</summary>
+        public bool ReadsValue;
+
+        /// <summary>The value leaf whose getter supplies the operand. Only that leaf's name and kind are used.</summary>
+        public int ValueLeaf;
     }
 
     /// <summary>How a value leaf compares a context value with its operand. Mirrors Graph Toolkit's comparisons.</summary>

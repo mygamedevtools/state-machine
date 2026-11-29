@@ -267,7 +267,12 @@ namespace MyGameDevTools.StateMachine
                 case ConditionNodeKind.TicksInState:
                 {
                     ref readonly TickLeaf ticks = ref _asset.Ticks[n.Leaf];
-                    return Compare(info.TicksInState.CompareTo(ticks.Operand), ticks.Comparison);
+                    if (!ticks.ReadsValue)
+                        return Compare(info.TicksInState.CompareTo(ticks.Operand), ticks.Comparison);
+
+                    // Widened, so a negative value compares as less than any number of ticks rather than wrapping.
+                    long operand = typed.IntValues[ticks.ValueLeaf](_context);
+                    return Compare(((long)info.TicksInState).CompareTo(operand), ticks.Comparison);
                 }
 
                 case ConditionNodeKind.And:

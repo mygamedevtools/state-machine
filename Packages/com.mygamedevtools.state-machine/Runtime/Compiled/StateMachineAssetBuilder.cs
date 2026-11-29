@@ -75,6 +75,20 @@ namespace MyGameDevTools.StateMachine
             return _nodes.Count - 1;
         }
 
+        /// <summary>
+        /// A Ticks In State leaf compared with the int context value named <paramref name="valueName"/>, read on every
+        /// evaluation. Returns its node index.
+        /// </summary>
+        public int TicksInState(ValueComparison comparison, string valueName)
+        {
+            if (string.IsNullOrEmpty(valueName))
+                throw new ArgumentException("A Ticks In State leaf that reads a value needs that value's name.", nameof(valueName));
+            _values.Add(new ValueLeaf { Name = valueName, Kind = ContextValueKind.Int });
+            _ticks.Add(new TickLeaf { Comparison = comparison, ReadsValue = true, ValueLeaf = _values.Count - 1 });
+            _nodes.Add(new ConditionNode { Kind = ConditionNodeKind.TicksInState, Leaf = _ticks.Count - 1 });
+            return _nodes.Count - 1;
+        }
+
         /// <summary>A group that passes when all of its children pass. An empty group never passes.</summary>
         public int And(params int[] children) => Group(ConditionNodeKind.And, children);
 
