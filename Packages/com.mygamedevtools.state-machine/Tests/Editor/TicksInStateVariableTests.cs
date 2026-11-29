@@ -105,6 +105,13 @@ namespace MyGameDevTools.StateMachine.Tests
             public TestGraph Graph;
             public string Path;
             public ITransitionRule Rule;
+
+            /// <summary>The rule's first condition, looked up again by state name: undo replaces the graph's objects.</summary>
+            public TicksInStateVariableCondition CurrentCondition()
+            {
+                IState Named(string name) => Graph.GetStates().OfType<NamedState>().Single(s => s.Option<string>(NamedState.NameOption) == name);
+                return (TicksInStateVariableCondition)((IGroupCondition)Graph.GetTransitions(Named("Idle"), Named("Next")).First().GetRule(0).RootCondition).Get(0);
+            }
         }
 
         static Authored Author(string name)
@@ -129,9 +136,9 @@ namespace MyGameDevTools.StateMachine.Tests
             return authored;
         }
 
-        static TicksInStateVariableCondition AddCondition(Authored authored, string variableName, ConditionComparison comparison)
+        static TicksInStateVariableCondition AddCondition(Authored authored, IVariable variable, ConditionComparison comparison)
         {
-            var condition = new TicksInStateVariableCondition { Value = variableName };
+            var condition = new TicksInStateVariableCondition { Value = variable?.ID ?? default };
             authored.Graph.UndoBeginRecordStateMachine("Add condition");
             ((IGroupCondition)authored.Rule.RootCondition).Add(condition);
             authored.Graph.UndoEndRecordStateMachine();
@@ -142,6 +149,17 @@ namespace MyGameDevTools.StateMachine.Tests
             object implementation = field.GetValue(condition);
             implementation.GetType().GetProperty("Comparison").SetValue(implementation, comparison);
             return condition;
+        }
+
+        static RuntimeStateMachine<RecordingContext> Import(Authored authored, RecordingContext context)
+        {
+            StateMachineDatabase.SaveStateMachine(authored.Graph);
+            AssetDatabase.ImportAsset(authored.Path, ImportAssetOptions.ForceUpdate);
+            var asset = (StateMachineAsset)AssetDatabase.LoadMainAssetAtPath(authored.Path);
+            var machine = new RuntimeStateMachine<RecordingContext>(asset, context);
+            machine.Start(0);
+            machine.Tick(0);
+            return machine;
         }
 
         static List<StateMachineCompiler.Diagnostic> Diagnose(Authored authored)
@@ -161,16 +179,10 @@ namespace MyGameDevTools.StateMachine.Tests
         public void AGraphCondition_CompilesAndReadsTheVariablesValue()
         {
             Authored authored = Author(nameof(AGraphCondition_CompilesAndReadsTheVariablesValue));
-            authored.Graph.CreateVariable("Health", 0);
-            AddCondition(authored, "Health", ConditionComparison.GreaterOrEqual);
+            AddCondition(authored, authored.Graph.CreateVariable("Health", 0), ConditionComparison.GreaterOrEqual);
             Assert.IsEmpty(Diagnose(authored).Select(d => d.Message));
 
-            StateMachineDatabase.SaveStateMachine(authored.Graph);
-            AssetDatabase.ImportAsset(authored.Path, ImportAssetOptions.ForceUpdate);
-            var asset = (StateMachineAsset)AssetDatabase.LoadMainAssetAtPath(authored.Path);
-            var machine = new RuntimeStateMachine<RecordingContext>(asset, new RecordingContext { Health = 2 });
-            machine.Start(0);
-            machine.Tick(0);
+            RuntimeStateMachine<RecordingContext> machine = Import(authored, new RecordingContext { Health = 2 });
             machine.Tick(1);
             Assert.AreEqual(0, machine.ActiveState, "One tick in, short of Health = 2.");
             machine.Tick(2);
@@ -182,66 +194,157 @@ namespace MyGameDevTools.StateMachine.Tests
         {
             // With the value at 0, ≥ passes on the first evaluation and = never does: one tick in is already past 0.
             Authored authored = Author(nameof(TheComparisonChosen_IsTheOneCompiled));
-            authored.Graph.CreateVariable("Health", 0);
-            AddCondition(authored, "Health", ConditionComparison.GreaterOrEqual);
-            StateMachineDatabase.SaveStateMachine(authored.Graph);
-            AssetDatabase.ImportAsset(authored.Path, ImportAssetOptions.ForceUpdate);
-            var asset = (StateMachineAsset)AssetDatabase.LoadMainAssetAtPath(authored.Path);
-            var machine = new RuntimeStateMachine<RecordingContext>(asset, new RecordingContext { Health = 0 });
-            machine.Start(0);
-            machine.Tick(0);
+            AddCondition(authored, authored.Graph.CreateVariable("Health", 0), ConditionComparison.GreaterOrEqual);
+
+            RuntimeStateMachine<RecordingContext> machine = Import(authored, new RecordingContext { Health = 0 });
             machine.Tick(1);
 
             Assert.AreEqual(1, machine.ActiveState);
         }
 
         [Test]
+        public void RenamingTheVariable_KeepsTheConditionAttached()
+        {
+            // Created under a name RecordingValues doesn't declare, then renamed to one it does: the condition
+            // follows the variable by ID, and the variable binds under its new name.
+            Authored authored = Author(nameof(RenamingTheVariable_KeepsTheConditionAttached));
+            IVariable variable = authored.Graph.CreateVariable("Mana", 0);
+            AddCondition(authored, variable, ConditionComparison.GreaterOrEqual);
+            AssertReports(authored, "'Mana' isn't an int value of RecordingValues");
+
+            authored.Graph.UndoBeginRecordStateMachine("Rename");
+            variable.Name = "Health";
+            authored.Graph.UndoEndRecordStateMachine();
+
+            Assert.IsEmpty(Diagnose(authored).Select(d => d.Message));
+            RuntimeStateMachine<RecordingContext> machine = Import(authored, new RecordingContext { Health = 1 });
+            machine.Tick(1);
+            Assert.AreEqual(1, machine.ActiveState);
+        }
+
+        [Test]
         public void TheDropdown_OffersEveryComparison()
         {
-            // Graph Toolkit derives the choices from the value type; a string value would get only = and ≠.
-            PropertyInfo supported = typeof(Condition<string>).GetProperty("SupportedComparisons", BindingFlags.Instance | BindingFlags.NonPublic);
+            // Graph Toolkit derives the choices from the value type, which here is a variable's ID.
+            PropertyInfo supported = typeof(Condition<Hash128>).GetProperty("SupportedComparisons", BindingFlags.Instance | BindingFlags.NonPublic);
             var comparisons = (IReadOnlyList<ConditionComparison>)supported.GetValue(new TicksInStateVariableCondition());
 
             CollectionAssert.AreEquivalent(System.Enum.GetValues(typeof(ConditionComparison)), comparisons);
         }
 
         [Test]
-        public void NoName_IsReported()
+        public void NoVariable_IsReported()
         {
-            Authored authored = Author(nameof(NoName_IsReported));
-            AddCondition(authored, "  ", ConditionComparison.GreaterOrEqual);
+            Authored authored = Author(nameof(NoVariable_IsReported));
+            AddCondition(authored, null, ConditionComparison.GreaterOrEqual);
 
-            AssertReports(authored, "names no variable");
+            AssertReports(authored, "has no variable");
         }
 
         [Test]
-        public void AMissingVariable_IsReported()
+        public void ADeletedVariable_IsReported()
         {
-            Authored authored = Author(nameof(AMissingVariable_IsReported));
-            authored.Graph.CreateVariable("Health", 0);
-            AddCondition(authored, "Healht", ConditionComparison.GreaterOrEqual);
+            Authored authored = Author(nameof(ADeletedVariable_IsReported));
+            IVariable variable = authored.Graph.CreateVariable("Health", 0);
+            AddCondition(authored, variable, ConditionComparison.GreaterOrEqual);
+            authored.Graph.UndoBeginRecordStateMachine("Delete");
+            authored.Graph.RemoveVariable(variable, false);
+            authored.Graph.UndoEndRecordStateMachine();
 
-            AssertReports(authored, "the Blackboard has no variable with that name");
+            AssertReports(authored, "a variable that was deleted");
         }
 
         [Test]
-        public void ANonIntVariable_IsReported()
+        public void AVariableThatIsNoLongerAnInt_IsReported()
         {
-            Authored authored = Author(nameof(ANonIntVariable_IsReported));
-            authored.Graph.CreateVariable("Speed", 0f);
-            AddCondition(authored, "Speed", ConditionComparison.GreaterOrEqual);
+            Authored authored = Author(nameof(AVariableThatIsNoLongerAnInt_IsReported));
+            IVariable variable = authored.Graph.CreateVariable("Health", 0);
+            AddCondition(authored, variable, ConditionComparison.GreaterOrEqual);
+            authored.Graph.UndoBeginRecordStateMachine("Retype");
+            variable.DataType = typeof(float);
+            authored.Graph.UndoEndRecordStateMachine();
 
-            AssertReports(authored, "which is a Single; it needs an int");
+            AssertReports(authored, "which is now a Single; it needs an int");
         }
 
         [Test]
         public void AnIntVariableThatIsntAContextValue_IsReported()
         {
             Authored authored = Author(nameof(AnIntVariableThatIsntAContextValue_IsReported));
-            authored.Graph.CreateVariable("Mana", 0);
-            AddCondition(authored, "Mana", ConditionComparison.GreaterOrEqual);
+            AddCondition(authored, authored.Graph.CreateVariable("Mana", 0), ConditionComparison.GreaterOrEqual);
 
             AssertReports(authored, "'Mana' isn't an int value of RecordingValues");
+        }
+
+        sealed class FakeConditionView : IConditionView
+        {
+            public VisualElement Root { get; } = new VisualElement();
+        }
+
+        [Test]
+        public void TheRow_OffersIntVariables_AndWritesTheChosenOnesId()
+        {
+            Authored authored = Author(nameof(TheRow_OffersIntVariables_AndWritesTheChosenOnesId));
+            IVariable health = authored.Graph.CreateVariable("Health", 0);
+            IVariable armor = authored.Graph.CreateVariable("Armor", 0);
+            authored.Graph.CreateVariable("Speed", 0f);
+            TicksInStateVariableCondition condition = AddCondition(authored, health, ConditionComparison.GreaterOrEqual);
+
+            // Graph Toolkit creates and initializes the row itself; Initialize is an explicit interface member.
+            var view = new TicksInStateVariableConditionView();
+            System.Type userView = typeof(ConditionView<TicksInStateVariableCondition>).GetInterfaces().Single(i => i.Name == "IUserConditionView");
+            userView.GetMethod("Initialize").Invoke(view, new object[] { condition, new FakeConditionView() });
+            view.OnViewBuilt();
+
+            CollectionAssert.AreEqual(new[] { "Armor", "Health" }, view.Field.choices, "Only int variables, in name order.");
+            Assert.AreEqual("Health", view.Field.value, "Shows the referenced variable's current name.");
+
+            // The dropdown's change event calls Pick; events need a panel, which this detached row doesn't have.
+            Undo.IncrementCurrentGroup();   // so the undo below takes back only the pick
+            view.Pick(0);
+            Assert.AreEqual(armor.ID, condition.Value, "Picking a variable stores its ID.");
+
+            Undo.PerformUndo();
+            Assert.AreEqual(health.ID, authored.CurrentCondition().Value, "Picking a variable can be undone.");
+        }
+
+        [Test]
+        public void TheRow_FollowsARename()
+        {
+            Authored authored = Author(nameof(TheRow_FollowsARename));
+            IVariable health = authored.Graph.CreateVariable("Health", 0);
+            TicksInStateVariableCondition condition = AddCondition(authored, health, ConditionComparison.GreaterOrEqual);
+            var view = new TicksInStateVariableConditionView();
+            System.Type userView = typeof(ConditionView<TicksInStateVariableCondition>).GetInterfaces().Single(i => i.Name == "IUserConditionView");
+            userView.GetMethod("Initialize").Invoke(view, new object[] { condition, new FakeConditionView() });
+            view.OnViewBuilt();
+
+            authored.Graph.UndoBeginRecordStateMachine("Rename");
+            health.Name = "Vitality";
+            authored.Graph.UndoEndRecordStateMachine();
+            view.Refresh();   // scheduled every 250 ms while the row is in a panel
+
+            Assert.AreEqual("Vitality", view.Field.value);
+            CollectionAssert.AreEqual(new[] { "Vitality" }, view.Field.choices);
+            Assert.AreEqual(health.ID, condition.Value, "Still the same variable.");
+        }
+
+        [Test]
+        public void TheRow_ShowsMissing_WhenTheVariableIsDeleted()
+        {
+            Authored authored = Author(nameof(TheRow_ShowsMissing_WhenTheVariableIsDeleted));
+            IVariable health = authored.Graph.CreateVariable("Health", 0);
+            TicksInStateVariableCondition condition = AddCondition(authored, health, ConditionComparison.GreaterOrEqual);
+            authored.Graph.UndoBeginRecordStateMachine("Delete");
+            authored.Graph.RemoveVariable(health, false);
+            authored.Graph.UndoEndRecordStateMachine();
+
+            var view = new TicksInStateVariableConditionView();
+            System.Type userView = typeof(ConditionView<TicksInStateVariableCondition>).GetInterfaces().Single(i => i.Name == "IUserConditionView");
+            userView.GetMethod("Initialize").Invoke(view, new object[] { condition, new FakeConditionView() });
+            view.OnViewBuilt();
+
+            Assert.AreEqual(TicksInStateVariableConditionView.Missing, view.Field.value);
         }
 
         [Test]
@@ -267,7 +370,7 @@ namespace MyGameDevTools.StateMachine.Tests
             actions[0].Execute();
             var root = (IGroupCondition)authored.Rule.RootCondition;
             Assert.AreEqual(1, root.Count);
-            Assert.AreEqual("Health", ((TicksInStateVariableCondition)root.Get(0)).Value);
+            Assert.AreEqual(authored.Graph.GetVariables().Single(v => v.Name == "Health").ID, ((TicksInStateVariableCondition)root.Get(0)).Value);
         }
     }
 }
