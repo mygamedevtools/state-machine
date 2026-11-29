@@ -12,6 +12,8 @@ No modo de jogo, selecione um GameObject com um `StateMachineHost` e dê um dupl
 * A cor de destaque do estado ativo fica animada.
 * A última transição que ele tomou é desenhada em verde.
 
+![O grafo da Ellen no modo de jogo: Combo 2 está ativo, e a transição de Combo 1 para Combo 2 está desenhada em verde.](/img/editor/ellen-graph-live.png)
+
 Ele acompanha uma máquina por vez, a do GameObject selecionado, então mil máquinas rodando não custam nada aqui. Ele só lê o runner, e não faz nada enquanto a janela está fechada.
 
 Desligue e ligue pelo menu do canvas do grafo: clique com o botão direito em um ponto vazio do canvas e escolha **Turn Off Live Highlighting** ou **Turn On Live Highlighting**. A configuração é guardada nas preferências do Editor, então ela sobrevive a reinicializações.
