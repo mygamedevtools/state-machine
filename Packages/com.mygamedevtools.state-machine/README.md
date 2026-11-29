@@ -378,10 +378,10 @@ These are in Graph Toolkit, not this package:
 - A state title set from code isn't saved. Titles renamed in the graph are.
 - Saving a graph writes each Blackboard variable's type with CoreCLR's assembly name, such as `System.Int32,
   System.Private.CoreLib`. On every script reload, the toolkit's `GraphObjectStartupMigrator` rewrites graph files
-  on disk to Mono's name, `System.Int32, mscorlib`, and opening a graph in that form marks it unsaved with nothing
-  edited, which prompts to save when entering play mode. Both forms load the same type. Commit graphs in the
-  `mscorlib` form a reload produces, so only real edits show up as changes; answering the prompt either way is
-  safe.
+  on disk to Mono's name, `System.Int32, mscorlib`. Both forms load the same type. Commit graphs in the `mscorlib`
+  form a reload produces, so only real edits show up as changes. A graph left open in the window through play mode
+  and script reloads can also end up flagged as unsaved with nothing edited, which prompts to save when entering
+  play mode; answering the prompt either way is safe. Reported to Unity.
 
 ## Requirements
 
