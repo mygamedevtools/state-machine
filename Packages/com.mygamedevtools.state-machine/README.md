@@ -216,9 +216,9 @@ window. On an Any State transition, it reads the active state's ticks. Like Alwa
 
 **Ticks In State vs Variable** compares the same count with an int Blackboard variable instead of a number, read
 from the context on every evaluation, so a duration can differ per character: with `EvadeTicks` bound to
-`c => c.Evade.DurationTicks`, `Ticks In State vs Variable ≥ EvadeTicks` ends each character's evade after its own
-duration. Its value is the variable's name. The Add Condition menu lists the graph's int variables under **Ticks
-In State vs**, and validation marks a name that doesn't match one (see [Context values](#context-values)).
+`c => c.Evade.DurationTicks`, a transition reading `Ticks In State ≥ EvadeTicks` ends each character's evade after
+its own duration. Its value is the variable's name. The Add Condition menu lists the graph's int variables under
+**Ticks In State vs**, and validation marks a name that doesn't match one (see [Context values](#context-values)).
 
 **An empty rule never fires.** Graph Toolkit already warns about a transition with no conditions, and the
 runtime agrees: an unfinished rule is not "always".

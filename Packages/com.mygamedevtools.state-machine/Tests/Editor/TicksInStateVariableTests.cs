@@ -178,6 +178,34 @@ namespace MyGameDevTools.StateMachine.Tests
         }
 
         [Test]
+        public void TheComparisonChosen_IsTheOneCompiled()
+        {
+            // With the value at 0, ≥ passes on the first evaluation and = never does: one tick in is already past 0.
+            Authored authored = Author(nameof(TheComparisonChosen_IsTheOneCompiled));
+            authored.Graph.CreateVariable("Health", 0);
+            AddCondition(authored, "Health", ConditionComparison.GreaterOrEqual);
+            StateMachineDatabase.SaveStateMachine(authored.Graph);
+            AssetDatabase.ImportAsset(authored.Path, ImportAssetOptions.ForceUpdate);
+            var asset = (StateMachineAsset)AssetDatabase.LoadMainAssetAtPath(authored.Path);
+            var machine = new RuntimeStateMachine<RecordingContext>(asset, new RecordingContext { Health = 0 });
+            machine.Start(0);
+            machine.Tick(0);
+            machine.Tick(1);
+
+            Assert.AreEqual(1, machine.ActiveState);
+        }
+
+        [Test]
+        public void TheDropdown_OffersEveryComparison()
+        {
+            // Graph Toolkit derives the choices from the value type; a string value would get only = and ≠.
+            PropertyInfo supported = typeof(Condition<string>).GetProperty("SupportedComparisons", BindingFlags.Instance | BindingFlags.NonPublic);
+            var comparisons = (IReadOnlyList<ConditionComparison>)supported.GetValue(new TicksInStateVariableCondition());
+
+            CollectionAssert.AreEquivalent(System.Enum.GetValues(typeof(ConditionComparison)), comparisons);
+        }
+
+        [Test]
         public void NoName_IsReported()
         {
             Authored authored = Author(nameof(NoName_IsReported));
