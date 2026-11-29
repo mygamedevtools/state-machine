@@ -164,11 +164,12 @@
     background-color: var(--mgt-color-stripe-1);
 }
 
-.mgt-rule__segment--2 {
+/* Two classes, so the modifiers outrank `.mgt-rule > VisualElement` (class + type). */
+.mgt-rule > .mgt-rule__segment--2 {
     background-color: var(--mgt-color-stripe-2);
 }
 
-.mgt-rule__segment--3 {
+.mgt-rule > .mgt-rule__segment--3 {
     background-color: var(--mgt-color-stripe-3);
 }
 
