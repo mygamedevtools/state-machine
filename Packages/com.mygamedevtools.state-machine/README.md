@@ -253,6 +253,20 @@ condition class, and nothing is copied into a per-machine store.
 
 Input presses aren't values. They have to be consumed, so they stay conditions with `OnTaken`.
 
+## One graph, many characters
+
+Characters that behave alike should share a graph, even when their details differ. Put what differs on the
+context, not in the graph:
+
+- **A state that varies per character** delegates to a component on the context. One **Skill** state can start,
+  run and end whatever skill the character has, a stomp, a dash or a projectile, so three enemies share one graph
+  instead of keeping three that differ in a single state.
+- **A duration that varies per character** comes from the context through **Ticks In State vs Variable**, rather
+  than a number fixed in the graph.
+
+The graph stays the shared behaviour; the context is the character. That's rule 1 of the contract, applied to a
+whole cast.
+
 ## The driver and the clock
 
 `StateMachineDriver` installs itself into the player loop, so there's no component to add and no script
