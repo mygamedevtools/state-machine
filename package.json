@@ -20,6 +20,9 @@
     "url": "https://github.com/mygamedevtools"
   },
   "license": "MIT",
+  "documentationUrl": "https://state-machine.mygamedevtools.com",
+  "licensesUrl": "https://github.com/mygamedevtools/state-machine?tab=MIT-1-ov-file",
+  "changelogUrl": "https://github.com/mygamedevtools/state-machine/blob/main/CHANGELOG.md",
   "hideInEditor": false,
   "samples": [
     {
