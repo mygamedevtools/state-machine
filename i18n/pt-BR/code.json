@@ -32,6 +32,24 @@
   "homepage.compare.title": {
     "message": "Um grafo no lugar de um switch"
   },
+  "homepage.editor.game.alt": {
+    "message": "A game view do exemplo da Ellen: Ellen no meio de um golpe entre caixas de pedra, com um painel mostrando Combo 2, 7 ticks."
+  },
+  "homepage.editor.game.caption": {
+    "message": "O jogo: Ellen em Combo 2, sete ticks depois de entrar."
+  },
+  "homepage.editor.graph.alt": {
+    "message": "O grafo da Ellen na janela do Graph Toolkit, com Combo 2 ativo e a transição de Combo 1 para Combo 2 desenhada em verde."
+  },
+  "homepage.editor.graph.caption": {
+    "message": "O grafo dela: Combo 2 ativo, e Combo 1 → Combo 2 em verde."
+  },
+  "homepage.editor.lead": {
+    "message": "O exemplo da Ellen, pausado no meio do combo. No modo de jogo, o grafo do objeto selecionado mostra o estado ativo e a última transição tomada."
+  },
+  "homepage.editor.title": {
+    "message": "Ao vivo na janela do Graph Toolkit"
+  },
   "homepage.feature.cost.text": {
     "message": "Tudo que é pesado fica no asset compartilhado. Mil máquinas rodam em 0,13 ms por tick e não alocam nada."
   },

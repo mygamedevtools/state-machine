@@ -1,0 +1,36 @@
+.lead {
+  color: var(--mgt-color-text-muted);
+  margin-bottom: 2rem;
+}
+
+/* The two captures have the same aspect ratio, so they sit side by side at equal width. */
+.shots {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.5rem;
+}
+
+.shot {
+  margin: 0;
+  min-width: 0;
+}
+
+.shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--mgt-color-border);
+  border-radius: var(--mgt-radius-md);
+}
+
+.shot figcaption {
+  margin-top: 0.6rem;
+  font-size: 0.9rem;
+  color: var(--mgt-color-text-muted);
+}
+
+@media (max-width: 996px) {
+  .shots {
+    grid-template-columns: 1fr;
+  }
+}

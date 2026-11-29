@@ -12,6 +12,8 @@ In play mode, select a GameObject with a `StateMachineHost` and double-click the
 * The active state's accent animates.
 * The transition it took last is drawn in green.
 
+![Ellen's graph in play mode: Combo 2 is active, and the transition from Combo 1 to Combo 2 is drawn in green.](/img/editor/ellen-graph-live.png)
+
 It follows one machine at a time, the one on the selected GameObject, so a thousand running machines cost nothing here. It only reads the runner, and does nothing while the window is closed.
 
 Turn it off and on from the graph's canvas menu: right-click an empty spot of the canvas and choose **Turn Off Live Highlighting** or **Turn On Live Highlighting**. The setting is kept in the Editor's preferences, so it survives restarts.
