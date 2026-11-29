@@ -1,0 +1,15 @@
+name: 🚀 Release
+on:
+  push:
+    branches:
+      - 'main'
+    paths-ignore:
+      - '**.md'
+
+jobs:
+  create-release:
+    name: Release
+    uses: mygamedevtools/unity-package-ci/.github/workflows/versioning-semver.yml@v1
+    with:
+      package-path: Packages/com.mygamedevtools.state-machine
+    secrets: inherit

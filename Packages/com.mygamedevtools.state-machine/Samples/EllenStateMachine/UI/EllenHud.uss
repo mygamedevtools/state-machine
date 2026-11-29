@@ -1,0 +1,81 @@
+/*
+    Layout for Ellen's readout. Everything visual (colors, type, the rule, eyebrow, badges and progress bar) comes
+    from the My Gamedev Tools kit through the Panel Settings theme; this sheet only places it.
+*/
+
+.ellen-hud {
+    position: absolute;
+    left: 20px;
+    top: 20px;
+    width: 330px;
+    padding: 0;
+    border-width: 0;
+    overflow: hidden;
+}
+
+/* The kit's `.mgt-rule > VisualElement` outranks its single-class segment modifiers, so every segment comes out in
+   the first stripe color. Restate the second and third at matching specificity until the kit fixes it. */
+.mgt-rule > .mgt-rule__segment--2 {
+    background-color: var(--mgt-color-stripe-2);
+}
+
+.mgt-rule > .mgt-rule__segment--3 {
+    background-color: var(--mgt-color-stripe-3);
+}
+
+.ellen-hud__body {
+    padding: 14px 16px 16px 16px;
+}
+
+.ellen-hud__eyebrow {
+    margin-bottom: 14px;
+}
+
+.ellen-hud__state-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin: 4px 0 14px 0;
+}
+
+.ellen-hud__state {
+    flex-shrink: 1;
+}
+
+.ellen-hud__ticks {
+    align-self: center;
+    margin: 0 0 0 8px;
+}
+
+.ellen-hud__health-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+}
+
+/* One hit left: the bar turns to the error color. */
+.ellen-hud__fill--low {
+    background-color: var(--mgt-color-error);
+}
+
+.ellen-hud__control {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 6px;
+}
+
+.ellen-hud__control > .mgt-text {
+    flex-shrink: 1;
+}
+
+.ellen-hud__key {
+    width: 58px;
+    margin-right: 10px;
+    align-self: center;
+}
+
+.ellen-hud__hint {
+    margin-top: 8px;
+    font-size: var(--mgt-font-size-xs);
+}

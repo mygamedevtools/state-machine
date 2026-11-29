@@ -1,0 +1,17 @@
+name: 🧪 Tests
+on:
+  # Manual only for now. The package needs Unity 6000.7, which has only beta releases so far, and game-ci builds no
+  # images for betas, so the shared workflow can't resolve a version to test yet. Once 6000.7 has a final release
+  # with a unityci/editor image, add the triggers fixed-input uses (push and pull_request on main for Assets/**,
+  # Packages/**, ProjectSettings/** and this file, ignoring **.md, plus a monthly schedule) and the Tests badge.
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Tests
+    uses: mygamedevtools/unity-package-ci/.github/workflows/test.yml@v1
+    with:
+      # The Graph Toolkit state machine API this package builds on starts in 6000.7.
+      version-streams: '6000.7'
+      coverage-assemblies: '+MyGameDevTools.StateMachine,+MyGameDevTools.StateMachine.Editor,+MyGameDevTools.StateMachine.FixedInput'
+    secrets: inherit

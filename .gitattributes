@@ -1,0 +1,41 @@
+# Binary assets go through Git LFS. Unity's text assets (.anim, .unity, .prefab, .controller, .mat, .asset and the
+# state machine graphs) stay in plain git, where they compress well and can be diffed and merged.
+
+# 3D models
+*.fbx filter=lfs diff=lfs merge=lfs -text
+*.FBX filter=lfs diff=lfs merge=lfs -text
+*.obj filter=lfs diff=lfs merge=lfs -text
+*.blend filter=lfs diff=lfs merge=lfs -text
+
+# Images
+*.png filter=lfs diff=lfs merge=lfs -text
+*.jpg filter=lfs diff=lfs merge=lfs -text
+*.jpeg filter=lfs diff=lfs merge=lfs -text
+*.tga filter=lfs diff=lfs merge=lfs -text
+*.tif filter=lfs diff=lfs merge=lfs -text
+*.tiff filter=lfs diff=lfs merge=lfs -text
+*.psd filter=lfs diff=lfs merge=lfs -text
+*.exr filter=lfs diff=lfs merge=lfs -text
+*.hdr filter=lfs diff=lfs merge=lfs -text
+
+# Audio and video
+*.wav filter=lfs diff=lfs merge=lfs -text
+*.mp3 filter=lfs diff=lfs merge=lfs -text
+*.ogg filter=lfs diff=lfs merge=lfs -text
+*.aif filter=lfs diff=lfs merge=lfs -text
+*.mp4 filter=lfs diff=lfs merge=lfs -text
+*.mov filter=lfs diff=lfs merge=lfs -text
+
+# Fonts and archives
+*.ttf filter=lfs diff=lfs merge=lfs -text
+*.otf filter=lfs diff=lfs merge=lfs -text
+*.zip filter=lfs diff=lfs merge=lfs -text
+*.unitypackage filter=lfs diff=lfs merge=lfs -text
+
+# README images stay in plain git: a raw URL to an LFS file returns the pointer, not the image, so sites that render
+# the README from raw files (OpenUPM, mirrors) would show it broken.
+docs/img/** -filter -diff -merge -text
+
+# The package stays in plain git, binaries included. The release pipeline publishes it from a split of this folder,
+# which loses this file, so LFS pointers would ship instead of models and textures. Its art is small (under 4 MB).
+Packages/com.mygamedevtools.state-machine/** !filter !diff !merge !text

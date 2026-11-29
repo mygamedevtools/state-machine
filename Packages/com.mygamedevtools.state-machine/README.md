@@ -1,0 +1,387 @@
+# State Machine
+
+State machines authored in Unity's Graph Toolkit state machine editor, and run by a small, allocation-free
+runtime that ticks once per fixed step.
+
+```csharp
+// Runtime: what a state does, and what a condition tests.
+public sealed class Dashing : RuntimeState<CharacterContext>
+{
+    public override void OnTick(CharacterContext c, in StateInfo info) => c.Dash.Step(info.TicksInState);
+}
+
+public sealed class AttackPressed : RuntimeCondition<CharacterContext>
+{
+    public override bool Evaluate(CharacterContext c, in StateInfo info) => c.Input.Attack.Peek(info.Tick);
+    public override void OnTaken(CharacterContext c, in StateInfo info) => c.Input.Attack.TryConsume(info.Tick);
+}
+```
+
+You draw the states and transitions in a graph. The importer compiles the graph into a
+`StateMachineAsset`, and every object that uses it runs through it on its own: one shared asset, one
+small runner per object, one loop for all of them.
+
+Graph Toolkit owns authoring. This package adds only what the toolkit leaves out: a runtime, an importer,
+`Entry` and `Any State`, the `Always` fallback, and the rules for which transition fires.
+
+## Setting up a machine
+
+A machine is built from five small pieces. Runtime classes go in a runtime assembly; everything that touches
+Graph Toolkit goes in an editor assembly.
+
+**1. A context**, the game's own class for everything a state needs to know about one object, such as a character. The package
+never looks inside it.
+
+```csharp
+public sealed class CharacterContext
+{
+    public readonly CharacterInput Input;
+    public readonly CombatController Combat;
+    public readonly DashBehavior Dash;
+
+    public CharacterContext(GameObject go)
+    {
+        Input  = go.GetComponent<CharacterInput>();   // fetched once, never per tick
+        Combat = go.GetComponent<CombatController>();
+        Dash   = go.GetComponent<DashBehavior>();
+    }
+}
+```
+
+**2. Runtime states and conditions**, as in the example above. Mark each one `[Serializable]`: the compiled
+asset stores them by reference.
+
+**3. Authoring classes**, the Graph Toolkit states and conditions designers see. Each is written the toolkit's
+way and builds its runtime counterpart:
+
+```csharp
+[Serializable, State("Combat")]
+class DashingState : State, IStateBuilder<CharacterContext>
+{
+    const string Speed = "Speed";
+
+    protected override void OnDefineOptions(IOptionDefinitionContext context) =>
+        context.AddOption<float>(Speed).WithDefaultValue(8f).WithTooltip("Units per second").Build();
+
+    public RuntimeState<CharacterContext> Build() => new Dashing(this.Option<float>(Speed));
+}
+
+[Serializable, Condition("Attack Pressed")]
+class AttackPressedCondition : Condition, IConditionBuilder<CharacterContext>
+{
+    public RuntimeCondition<CharacterContext> Build() => new AttackPressed();
+}
+```
+
+`Build()` runs when the graph is imported, so it can read the state's options. A `Condition<T>` passes its
+`Value`, and its `Comparison` if it shows the dropdown, to the object it builds.
+
+**4. A graph type and its importer**, one line each:
+
+```csharp
+[Serializable, StateMachine("charfsm")]
+class CharacterFsm : StateMachineGraph<CharacterContext>
+{
+    [MenuItem("Assets/Create/Character State Machine")]
+    static void Create() => PromptInProjectBrowserToCreateNewAsset<CharacterFsm>();
+}
+
+[ScriptedImporter(1, "charfsm")]
+class CharacterFsmImporter : StateMachineImporter<CharacterFsm> { }
+```
+
+The importer has to be your own class because Unity fixes an importer's file extension when it compiles.
+
+`PromptInProjectBrowserToCreateNewAsset` is the graph base class's version of Graph Toolkit's method of the same
+name: it names the new graph in the selected Project folder, and creates it with an **Entry** and an **Any State**
+already placed. `StateMachineGraph.CreateAsset<CharacterFsm>(path)` does the same from code.
+
+**5. Something to run it.** `StateMachineHost<TContext>` is the optional component for that:
+
+```csharp
+public sealed class CharacterStateMachine : StateMachineHost<CharacterContext>
+{
+    protected override CharacterContext CreateContext() => new CharacterContext(gameObject);
+}
+```
+
+Add it to the GameObject, assign the graph, and press play. While enabled, it starts the machine and registers
+it with the driver. When disabled, it unregisters the machine and calls the active state's `OnExit`, so a pooled
+object comes back clean.
+
+Without the component, do the same yourself:
+
+```csharp
+var machine = new RuntimeStateMachine<CharacterContext>(asset, context);
+machine.Start(StateMachineDriver.Clock.Tick);
+StateMachineDriver.Register(machine);
+```
+
+In the graph, give **Entry** a transition whose only condition is **Always**: that's where the machine starts.
+
+## The contract
+
+Six rules. Each one is short, and each one is load-bearing.
+
+**1. Runtime states and conditions hold configuration only. Per-object data lives in the context.**
+
+One instance of each is built per node in the graph and shared by every object that runs it.
+
+*Break it and* one character's dash progress shows up on every character running the same graph.
+
+**2. `Evaluate` peeks. `OnTaken` consumes.**
+
+`Evaluate` must change nothing. `OnTaken` runs only on the conditions that were true in the rule that fired,
+which is the one place to consume input.
+
+*Break it and* consider two transitions out of `Attacking`: attack plus a timing window, then attack alone.
+Outside the window, a condition that consumed while merely testing would eat the press whenever its own second
+clause failed, and the second transition would never see it. Overlap diagnostics also re-evaluate conditions,
+so a consuming `Evaluate` would use up input for a rule that never fired.
+
+**3. Simulate in `OnTick`, measured in ticks. `OnFrame` is presentation only.**
+
+Durations come from `info.TicksInState`, not from `Time.deltaTime`.
+
+*Break it and* behaviour depends on the frame rate. A dash that advances in `OnFrame` covers a different
+distance at 30 and at 144 frames per second, and the transition that ends it fires on a different step.
+
+**4. Change state through the graph, never from inside a callback.**
+
+A state ends by changing something a condition reads, such as a flag on the context, and the next tick's
+transition does the rest.
+
+*Break it and* the machine throws: starting, ticking or stopping a machine from one of its own callbacks is
+refused, because nothing could say which state is active halfway through.
+
+**5. Sibling conditions should rule each other out. `Always` is the only default.**
+
+When two rules out of the same state both pass, the one created first wins, and the graph shows that order
+nowhere. `Always` is different: it's checked last, whatever order it was drawn in.
+
+*Break it and* the winner is decided by the order the transitions happened to be drawn in. The editor and
+development builds tell you when it happens:
+
+```
+[StateMachine] 'Character' on 'Player': 'Attacking → Combo' and 'Attacking → Moving' both passed at tick
+4120; 'Attacking → Combo' was taken because it was created first. Make their conditions exclusive.
+```
+
+**6. Every object `Build()` returns is `[Serializable]`, and built from options alone.**
+
+*Break it and* the import fails with an error naming the state, because the compiled asset can't store an
+object Unity can't serialize.
+
+## One tick
+
+Each fixed step, for each machine:
+
+1. **At most one transition.** The runner checks, in this order:
+   - every **Any State** transition;
+   - the active state's own transitions, in the order they were created;
+   - the active state's **Always** fallback.
+
+   The first rule that passes fires: its true conditions get `OnTaken`, the old state gets `OnExit`, the new
+   state gets `OnEnter`.
+2. **The active state's `OnTick`**, for the state now active.
+
+A state always gets one `OnTick` before it can be left, so no state is ever entered and exited without
+running. That includes the initial state: the first tick after `Start` only runs it.
+
+Transitions come first because reacting is what a player feels. A press or a hit is acted on in the step it
+arrives, and death interrupts before the old state acts again. The price is that a state ending itself from its
+own `OnTick` takes effect one tick later, 20 ms at 50 Hz.
+
+## Entry, Any State and Always
+
+**Entry** picks the initial state. Its transitions are checked once, when the machine starts, the same way as
+any other state's. So `Entry → Dying: Is Dead` before `Entry → Moving: Always` works as you'd expect. A graph
+has exactly one Entry, and it needs exactly one Always transition.
+
+**Any State** transitions can fire from whichever state is active, and are checked before that state's own. By
+default they never re-enter the state that is already active, so a death transition doesn't restart death every
+tick. Turn on **Can Transition To Self** on an Any State node to let its transitions restart their target, for
+example so a new hit restarts a stagger. A graph can have several Any State nodes, each with its own setting.
+
+**Always** makes a transition the fallback: taken only when none of the state's other rules passes. It must be
+the only condition in its rule. A state has at most one, and Any State can't have one, since it would fire from
+every state on every tick.
+
+**Ticks In State** compares how many fixed steps the active state has run with a number, counting from zero on
+the step it was entered. It's the tick-based counterpart of an Animator's exit time: `Ticks In State ≥ 20` ends a
+state after twenty steps, and `Attack Pressed` AND `Ticks In State ≥ 8` AND `Ticks In State < 30` makes a combo
+window. On an Any State transition, it reads the active state's ticks. Like Always, it's offered to every graph.
+
+**An empty rule never fires.** Graph Toolkit already warns about a transition with no conditions, and the
+runtime agrees: an unfinished rule is not "always".
+
+## Context values
+
+Most conditions are plain reads: is attacking, is dashing, health at zero. Instead of a class for each,
+declare what the context can supply, once, in a runtime assembly:
+
+```csharp
+[Serializable]
+public sealed class CharacterValues : ContextValues<CharacterContext>
+{
+    protected override void Define(Builder b)
+    {
+        b.Bool ("IsAttacking", c => c.Combat.State.IsAttacking);
+        b.Int  ("Health",      c => c.Combat.State.Health);
+        b.Float("DashSpeed",   c => c.Dash.Speed);
+        b.Enum ("Stance",      c => c.Combat.State.Stance);
+    }
+}
+```
+
+The graph's Blackboard then offers exactly those types. Create a variable with a value's name, and use it in
+Graph Toolkit's built-in variable condition, comparison dropdown included. The canvas menu's **Add Context
+Values** creates every missing one at once.
+
+A variable binds to the value with the same name and type, and validation marks every comparison whose variable
+doesn't match one. These are
+bindings, not copies: each comparison calls a getter shared by every machine, at about the cost of a
+condition class, and nothing is copied into a per-machine store.
+
+Input presses aren't values. They have to be consumed, so they stay conditions with `OnTaken`.
+
+## The driver and the clock
+
+`StateMachineDriver` installs itself into the player loop, so there's no component to add and no script
+execution order to get right. It ticks every registered machine in one pass, right after scripts' `FixedUpdate`
+and before the physics step:
+
+- anything that writes input in `FixedUpdate` has run by the time a machine reads it;
+- whatever a state sets is simulated by physics in the same step.
+
+It calls `OnFrame` right after scripts' `Update`, stamped with the last step simulated.
+
+Ticks come from `StateMachineDriver.Clock`, an `IStateMachineClock`. The default counts fixed steps. Point it at
+a clock your project already owns, such as a netcode tick, so state machines and everything else agree on what
+"this step" is:
+
+```csharp
+StateMachineDriver.Clock = myNetcodeClock;
+```
+
+The driver reads the current player loop when it installs itself, so it keeps other packages' systems. If
+another package later replaces the loop with a copy taken before the driver installed, machines stop ticking:
+call `StateMachineDriver.Reinstall()`.
+
+### With fixed-input
+
+This package doesn't depend on [fixed-input](https://github.com/mygamedevtools/fixed-input), but they're made for
+each other. When fixed-input is installed, an extra assembly compiles itself in and points the driver's clock at
+`MyFixedTick`, so `info.Tick` is the same step fixed-input stamped intents with. `Evaluate` peeks an intent,
+`OnTaken` consumes it, and nothing else is needed.
+
+## Diagnostics
+
+**In the graph.** Validation runs on every edit and puts a marker on the state or transition concerned:
+
+- no Entry, or more than one;
+- an Entry without an Always transition;
+- an Always transition on Any State, more than one on a state, or one back to the same state;
+- an empty rule, which never fires;
+- Always mixed with other conditions in one rule;
+- a state or condition that doesn't build for the graph's context;
+- a variable comparison whose variable isn't a context value, or has the wrong type.
+
+While the graph's window is open, Graph Toolkit also prints each new marker to the console once, prefixed
+with the asset path. The importer doesn't repeat them, so each problem is reported once, and an empty new graph
+reports nothing.
+
+**In the console.** The importer reports what only running your code can find: a `Build()` that throws or
+returns null, or a runtime object that isn't `[Serializable]`.
+
+**At runtime, in the editor and development builds.** Overlapping siblings are named once each (rule 5), and a
+machine that can't start says why, naming the asset.
+
+**Reimporting.** Editing a `Build()` method or a runtime class reimports every graph on its own, so a compiled
+asset never runs stale code. That includes moving a runtime class to another assembly.
+
+## Live highlighting
+
+In play mode, select a GameObject with a `StateMachineHost` and double-click the graph in its State Machine field.
+The active state's accent animates, and the transition it took last is drawn in green. It follows one machine at
+a time, only reads the runner, and does nothing while the window is closed. Turn it off and on from the canvas menu.
+
+The Blackboard in the graph window only shows each variable's default; Graph Toolkit has no way to show a running
+machine's values. Those are on the host instead: in play mode, every `StateMachineHost` inspector has an **Info**
+section with the active state, its ticks in state, and each context value as the graph's conditions see it, enums
+by name. It refreshes ten times a second and only reads. A host with its own custom editor replaces it.
+
+## Performance
+
+A thousand machines, each checking about six conditions per tick, cost 0.13 ms per tick in the editor,
+under 1% of a 20 ms step, and allocate nothing. That measurement includes the overlap checks, which compile out
+of release builds. Everything heavy lives in the shared asset; each machine costs one small runner. Measured
+with the package's performance test in the Unity 6000.7.0b9 editor on an Apple M5 Pro; player builds haven't been measured.
+
+Past ten thousand machines, the answer is ECS with Burst and unmanaged states: a different runtime, out of
+scope here.
+
+## Sample
+
+**Ellen State Machine** is the 3D Game Kit's Ellen, rebuilt around a graph. Import it from the package's
+`Samples` tab, open `Scenes/EllenStateMachine`, and press play: WASD to move, Space to jump, J to attack (press
+again in the window for the next hit), and H to take a hit. Select Ellen and double-click the graph in the State
+Machine component to watch the graph follow her. Hit a box three times to break it; it grows back five seconds
+later.
+
+Ellen's graph shows most of the package in one place:
+
+- **Entry** starts her in **Locomotion**, with an **Always** transition.
+- **Combo 1** to **Combo 4** are one runtime state, `MeleeAttack`, used four times with different options. Each
+  chain is *Attack Pressed* AND *Ticks In State ≥ open* AND *Ticks In State < exit*, and each exit is
+  *Ticks In State ≥ exit*: the 3D Game Kit Animator's state-time windows and exit times, in fixed steps.
+- **Airborne → Landing** waits for the `IsGrounded` Blackboard variable, and **Landing** leaves after 20 ticks or
+  as soon as `HasMoveInput` is true: two rules on one transition.
+- **Any State → Death** when `Health ≤ 0`, and a second **Any State (Re-entry)** → **Hurt** on *Was Hit*
+  AND `Health > 0`, with Can Transition To Self on, so every hit restarts the stagger.
+
+Everything that moves Ellen happens in `OnTick`, from her input surface, in fixed steps. The keyboard writer only
+writes intents, and the Animator only presents: `OnFrame` blends the visual between steps and plays the active
+state's clip. The clips' root motion is flattened, and each attack's lunge is simulated instead, so a player and a
+replay travel the same distance.
+
+The **breakable boxes** run a second graph type, `BoxGraph`, so one scene shows two machines with different
+contexts side by side. Every box shares the compiled `Box` graph, each with its own runner:
+
+```
+Entry → Intact ──PendingDamage > 0──▶ Struck ──Ticks In State ≥ 6──▶ Intact
+Any State ──Health ≤ 0──▶ Broken ──Ticks In State ≥ 250──▶ Respawning ──Ticks In State ≥ 25──▶ Intact
+```
+
+Each combo node has a hit window, a reach and a damage. During the window, Ellen's `MeleeAttack` finds boxes in
+front of her and adds to each one's pending damage, once per swing. That's all she does: the box's graph reads
+`PendingDamage` as a Blackboard variable, and **Struck** takes it. Pending damage waits until the box takes it, so
+the order machines tick in doesn't matter, and a hit that lands while the box is still shaking counts once it's
+back to Intact.
+
+The readout in the corner shows the active state, how long it has run, Ellen's health and the controls. It's a UI
+Toolkit screen built with the My Gamedev Tools UI kit, which ships inside the sample, in
+`Scripts/Runtime/MyGamedevToolsUI`; games never depend on it.
+
+The sample requires [fixed-input](https://github.com/mygamedevtools/fixed-input): its scripts compile only when
+fixed-input is installed. Its art comes from Unity's 3D Game Kit under the Unity Companion License, not MIT; see
+`Samples/EllenStateMachine/3D Game Kit License.md`. The materials use the built-in Standard shader, and importing the
+sample into a URP or HDRP project offers to upgrade them.
+
+## Known issues (Unity 6000.7 beta)
+
+These are in Graph Toolkit, not this package:
+
+- Opening a graph window can occasionally throw a `NullReferenceException` inside the toolkit
+  (`PublicDatabaseProviderImp.get_AvailableVariableTypes`), seen on the first window opened after the Editor
+  starts and while an asset is being imported. The window works anyway, and reopening it is clean.
+- A state title set from code isn't saved. Titles renamed in the graph are.
+- The toolkit writes a Blackboard variable's type as `System.Int32, mscorlib` or `System.Int32,
+  System.Private.CoreLib` depending on how the graph was saved, and treats the other as a change. An opened graph
+  can show as unsaved with nothing edited, which prompts to save when entering play mode, and a graph can show a
+  diff of only those lines. Both forms load the same.
+
+## Requirements
+
+Unity 6000.7 or newer. No package dependencies; fixed-input is optional for the package, and required by the
+sample.

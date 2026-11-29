@@ -1,0 +1,59 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+    <!--
+        Ellen's readout, in the My Gamedev Tools brand. Colors, type and components come from the kit's theme on
+        the Panel Settings; EllenHud.uss only lays the card out.
+    -->
+    <Style src="EllenHud.uss" />
+    <ui:VisualElement class="mgt-root mgt-screen mgt-screen--transparent" picking-mode="Ignore">
+        <ui:VisualElement name="hud" class="mgt-panel ellen-hud" picking-mode="Ignore">
+            <ui:VisualElement class="mgt-rule">
+                <ui:VisualElement />
+                <ui:VisualElement class="mgt-rule__segment--2" />
+                <ui:VisualElement class="mgt-rule__segment--3" />
+            </ui:VisualElement>
+            <ui:VisualElement class="ellen-hud__body">
+                <ui:VisualElement class="mgt-eyebrow ellen-hud__eyebrow">
+                    <ui:VisualElement class="mgt-eyebrow__bar" />
+                    <ui:VisualElement class="mgt-eyebrow__bar mgt-eyebrow__bar--2" />
+                    <ui:VisualElement class="mgt-eyebrow__bar mgt-eyebrow__bar--3" />
+                    <ui:Label text="MY STATE MACHINE" class="mgt-label mgt-label--accent" />
+                </ui:VisualElement>
+
+                <ui:Label text="ACTIVE STATE" class="mgt-label" />
+                <ui:VisualElement class="ellen-hud__state-row">
+                    <ui:Label name="state" text="Locomotion" class="mgt-title ellen-hud__state" />
+                    <ui:Label name="ticks" text="0 TICKS" class="mgt-badge mgt-badge--info ellen-hud__ticks" />
+                </ui:VisualElement>
+
+                <ui:VisualElement class="ellen-hud__health-row">
+                    <ui:Label text="HEALTH" class="mgt-label" />
+                    <ui:Label name="health" text="3 / 3" class="mgt-text mgt-text--strong" />
+                </ui:VisualElement>
+                <ui:VisualElement class="mgt-progress">
+                    <ui:VisualElement name="health-fill" class="mgt-progress__fill" style="width: 100%;" />
+                </ui:VisualElement>
+
+                <ui:VisualElement class="mgt-divider" />
+
+                <ui:VisualElement class="ellen-hud__control">
+                    <ui:Label text="WASD" class="mgt-badge ellen-hud__key" />
+                    <ui:Label text="Move" class="mgt-text mgt-text--muted" />
+                </ui:VisualElement>
+                <ui:VisualElement class="ellen-hud__control">
+                    <ui:Label text="SPACE" class="mgt-badge ellen-hud__key" />
+                    <ui:Label text="Jump" class="mgt-text mgt-text--muted" />
+                </ui:VisualElement>
+                <ui:VisualElement class="ellen-hud__control">
+                    <ui:Label text="J" class="mgt-badge ellen-hud__key" />
+                    <ui:Label text="Attack, again to combo" class="mgt-text mgt-text--muted" />
+                </ui:VisualElement>
+                <ui:VisualElement class="ellen-hud__control">
+                    <ui:Label text="H" class="mgt-badge ellen-hud__key" />
+                    <ui:Label text="Take a hit" class="mgt-text mgt-text--muted" />
+                </ui:VisualElement>
+
+                <ui:Label text="Select Ellen and double-click the graph in the State Machine component to watch it follow her." class="mgt-text mgt-text--muted ellen-hud__hint" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>
