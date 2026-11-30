@@ -34,6 +34,7 @@ namespace MyGameDevTools.StateMachine.Editor
         const float StripeGap = 0.9f;
 
         string _graphName;
+        string _canvasName;
         string _stateTitle;
         VisualElement _view;
         VisualElement _outline;
@@ -51,12 +52,17 @@ namespace MyGameDevTools.StateMachine.Editor
         /// <summary>Whether the decoration is on a state's view right now.</summary>
         public bool IsShown => _view != null && _view.panel != null && _outline?.parent == _view;
 
-        /// <summary>Moves the decoration to the state titled <paramref name="stateTitle"/> in the graph named <paramref name="graphName"/>.</summary>
+        /// <summary>
+        /// Moves the decoration to the state titled <paramref name="stateTitle"/> in the graph named
+        /// <paramref name="graphName"/>, on the canvas of the sub-machine named <paramref name="canvasName"/>, or on
+        /// the root canvas when that's null.
+        /// </summary>
         /// <remarks>The state it was on keeps its outline for a moment, fading out, and the new one's mark fades in.</remarks>
-        public void Show(string graphName, string stateTitle)
+        public void Show(string graphName, string canvasName, string stateTitle)
         {
             Leave();
             _graphName = graphName;
+            _canvasName = canvasName;
             _stateTitle = stateTitle;
             _progress = 0f;
             _held = false;
@@ -105,7 +111,7 @@ namespace MyGameDevTools.StateMachine.Editor
                 _nextSearch = EditorApplication.timeSinceStartup + SearchSeconds;
 
                 Detach();
-                _view = FindView(_graphName, _stateTitle);
+                _view = FindView(_graphName, _canvasName, _stateTitle);
                 if (_view == null)
                     return;
                 Attach(_view);
@@ -122,6 +128,7 @@ namespace MyGameDevTools.StateMachine.Editor
                 element.RemoveFromHierarchy();
             _leaving.Clear();
             _graphName = null;
+            _canvasName = null;
             _stateTitle = null;
         }
 
@@ -300,6 +307,19 @@ namespace MyGameDevTools.StateMachine.Editor
             _view = null;
         }
 
+        /// <summary>
+        /// Whether a graph window titled <paramref name="title"/> shows the canvas: the graph's name for the root
+        /// canvas, and "(graph) Sub-Machine" for a sub-machine's, with the graph's name shortened to fit.
+        /// </summary>
+        internal static bool ShowsCanvas(string title, string graphName, string canvasName)
+        {
+            if (canvasName == null)
+                return title == graphName;
+
+            string suffix = ") " + canvasName;
+            return title.StartsWith("(") && title.EndsWith(suffix);
+        }
+
         static VisualElement Overlay(string name)
         {
             var element = new VisualElement { name = name, pickingMode = PickingMode.Ignore };
@@ -308,16 +328,16 @@ namespace MyGameDevTools.StateMachine.Editor
         }
 
         /// <summary>
-        /// The view of the state titled <paramref name="stateTitle"/>, when exactly one graph window named
-        /// <paramref name="graphName"/> is on screen and has exactly one.
+        /// The view of the state titled <paramref name="stateTitle"/>, when exactly one graph window showing the
+        /// canvas it's on is on screen and has exactly one.
         /// </summary>
-        static VisualElement FindView(string graphName, string stateTitle)
+        static VisualElement FindView(string graphName, string canvasName, string stateTitle)
         {
             VisualElement found = null;
             int matches = 0;
             foreach (EditorWindow window in Resources.FindObjectsOfTypeAll<EditorWindow>())
             {
-                if (window.GetType().Name != GraphWindowType || window.titleContent.text.TrimEnd('*') != graphName)
+                if (window.GetType().Name != GraphWindowType || !ShowsCanvas(window.titleContent.text.TrimEnd('*', ' '), graphName, canvasName))
                     continue;
                 if (window.rootVisualElement.panel == null)
                     continue; // closed, or behind another tab

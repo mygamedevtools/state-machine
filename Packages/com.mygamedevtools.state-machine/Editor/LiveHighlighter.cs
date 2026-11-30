@@ -24,6 +24,10 @@ namespace MyGameDevTools.StateMachine.Editor
     /// turn tomato and fade out. Transitions fade between these looks rather than jump.
     /// </para>
     /// <para>
+    /// In a sub-machine, a transition that went through Entry or Exit nodes lights up every one of them. While the
+    /// window shows a canvas the active state isn't on, the boxes of the sub-machines around it animate instead.
+    /// </para>
+    /// <para>
     /// One character at a time, chosen by selection, so a thousand running machines cost nothing here. It only
     /// reads the runner, and does nothing when the graph's window is closed. Toggle it from the graph's canvas menu.
     /// </para>
@@ -78,12 +82,16 @@ namespace MyGameDevTools.StateMachine.Editor
         static uint s_shownTick;
         static uint s_shownProgressTick = uint.MaxValue;
         static StateReference s_stateReference;
+
+        /// <summary>The boxes of the sub-machines around the active state, innermost first, animated with it when its card isn't found.</summary>
+        static readonly List<StateReference> s_boxReferences = new List<StateReference>();
         static bool s_hasState;
         static bool s_stateAnimates;
         static double s_stateShownAt;
-        static TransitionReference s_takenReference;
+        /// <summary>The transitions just taken: one, or every one a chain through Entry and Exit nodes went through.</summary>
+        static readonly List<TransitionReference> s_takenReferences = new List<TransitionReference>();
+        static readonly List<Hash128> s_takenIds = new List<Hash128>();
         static bool s_hasTaken;
-        static Hash128 s_takenId;
         static bool s_inMoment;
         static double s_momentUntil;
         static uint? s_exitTicks;
@@ -189,7 +197,9 @@ namespace MyGameDevTools.StateMachine.Editor
                 s_shownState = StateInfo.None;
                 s_hasState = false;
                 s_stateAnimates = false;
+                s_boxReferences.Clear();
                 s_hasTaken = false;
+                s_takenReferences.Clear();
                 s_inMoment = false;
                 s_shownLooks.Clear();
                 s_fades.Clear();
@@ -225,6 +235,16 @@ namespace MyGameDevTools.StateMachine.Editor
                 else
                     s_context.Motion.Stop(s_stateReference);
             });
+
+            // On a canvas the state isn't on, the boxes around it say where it is.
+            foreach (StateReference box in s_boxReferences)
+                ClearStale(() =>
+                {
+                    if (animate)
+                        s_context.Motion.Play(box, 1f);
+                    else
+                        s_context.Motion.Stop(box);
+                });
         }
 
         static IDrivenStateMachine Selected()
@@ -242,6 +262,13 @@ namespace MyGameDevTools.StateMachine.Editor
                     s_context.Motion.Stop(s_stateReference);
                     s_stateReference.ClearCustomization();
                 });
+            foreach (StateReference box in s_boxReferences)
+                ClearStale(() =>
+                {
+                    s_context.Motion.Stop(box);
+                    box.ClearCustomization();
+                });
+            s_boxReferences.Clear();
             s_hasState = false;
             s_stateAnimates = false;
             StopPulse();
@@ -253,18 +280,24 @@ namespace MyGameDevTools.StateMachine.Editor
             StateMachineAsset asset = machine.Asset;
 
             s_stateReference = s_context.GetStateReference(asset.GetStateId(machine.ActiveState));
+            for (int subMachine = asset.GetSubMachineOf(machine.ActiveState); subMachine > 0; subMachine = asset.GetParentSubMachine(subMachine))
+                s_boxReferences.Add(s_context.GetStateReference(asset.SubMachines[subMachine].StateId));
             s_stateShownAt = EditorApplication.timeSinceStartup;
             s_hasState = true;
 
             // Only a transition that just happened is news. One taken before the window opened, or before this character
             // was selected, rests with the others.
-            Hash128 taken = JustEntered(machine) ? machine.LastTransitionId : default;
+            var taken = new List<Hash128>();
+            if (JustEntered(machine))
+                for (int i = 0; i < machine.LastTransitionCount; i++)
+                    if (machine.GetLastTransitionId(i).isValid)
+                        taken.Add(machine.GetLastTransitionId(i));
             ReadTransitions(asset);
             foreach (KeyValuePair<Hash128, Look> rest in s_restLooks)
             {
-                if (rest.Key == taken)
+                if (taken.Contains(rest.Key))
                     continue;
-                if (rest.Key == s_takenId && IsLit(rest.Key))
+                if (s_takenIds.Contains(rest.Key) && IsLit(rest.Key))
                 {
                     // The transition taken into the last state turns tomato and trails off behind the new one, even if
                     // it was already stepping back.
@@ -279,20 +312,27 @@ namespace MyGameDevTools.StateMachine.Editor
 
             s_inMoment = true;
             s_momentUntil = EditorApplication.timeSinceStartup + MomentSeconds;
-            s_takenId = taken;
-            if (taken.isValid)
+            s_takenIds.Clear();
+            s_takenIds.AddRange(taken);
+            foreach (Hash128 id in taken)
             {
-                s_takenReference = s_context.GetTransitionReference(taken);
-                s_hasTaken = TryStyle(() =>
+                TransitionReference reference = s_context.GetTransitionReference(id);
+                if (TryStyle(() =>
+                    {
+                        reference.IsDashed = false;
+                        s_context.Motion.Play(reference, PulseSpeed);
+                    }))
                 {
-                    s_takenReference.IsDashed = false;
-                    s_context.Motion.Play(s_takenReference, PulseSpeed);
-                });
-                FadeTo(taken, Taken, LightSeconds);
+                    s_takenReferences.Add(reference);
+                    s_hasTaken = true;
+                }
+
+                FadeTo(id, Taken, LightSeconds);
             }
 
             s_exitTicks = LiveProgress.ExitTicks(asset, machine.ActiveState, machine.Context);
-            s_decoration.Show(asset.name, asset.GetStateName(machine.ActiveState));
+            int canvas = asset.GetSubMachineOf(machine.ActiveState);
+            s_decoration.Show(asset.name, canvas == 0 ? null : asset.GetSubMachineName(canvas), asset.GetStateName(machine.ActiveState));
         }
 
         /// <summary>Whether the active state was entered within the last <see cref="MomentSeconds"/> of game time.</summary>
@@ -302,22 +342,22 @@ namespace MyGameDevTools.StateMachine.Editor
         /// <summary>The moment is over: the transition just taken steps back with the rest.</summary>
         static void EndMoment()
         {
-            Hash128 taken = s_hasTaken ? s_takenId : default;
             StopPulse();
-            if (taken.isValid)
-                FadeTo(taken, Dimmed, RestSeconds);
+            foreach (Hash128 id in s_takenIds)
+                FadeTo(id, Dimmed, RestSeconds);
             s_inMoment = false;
         }
 
         /// <summary>Stops the pulse on the transition just taken, and gives it back its dashes if it had them.</summary>
         static void StopPulse()
         {
-            if (s_hasTaken)
+            foreach (TransitionReference reference in s_takenReferences)
                 ClearStale(() =>
                 {
-                    s_context.Motion.Stop(s_takenReference);
-                    s_takenReference.IsDashed = s_dashedIds.Contains(s_takenId);
+                    s_context.Motion.Stop(reference);
+                    reference.IsDashed = s_dashedIds.Contains(reference.TransitionID);
                 });
+            s_takenReferences.Clear();
             s_hasTaken = false;
         }
 
@@ -432,18 +472,31 @@ namespace MyGameDevTools.StateMachine.Editor
             s_dashedIds.Clear();
             var ids = new HashSet<Hash128>();
 
-            AddRules(asset, asset.EntryRules, ids);
+            // Every sub-machine's Entry and Any State, the root's first.
+            foreach (CompiledSubMachine subMachine in asset.SubMachines)
+                AddRules(asset, subMachine.Entry, ids);
             AddLooks(ids, new Look(StateMachineStyle.EntryColor, StateMachineStyle.EntryArrowColor, StateMachineStyle.TransitionWidth));
-            AddRules(asset, asset.AnyStateRules, ids);
+            foreach (CompiledSubMachine subMachine in asset.SubMachines)
+                AddRules(asset, subMachine.AnyState, ids);
             AddLooks(ids, new Look(StateMachineStyle.AnyStateColor, StateMachineStyle.AnyStateArrowColor, StateMachineStyle.TransitionWidth));
             for (int state = 0; state < asset.StateCount; state++)
                 AddRules(asset, asset.StateRules(state), ids);
+            foreach (CompiledSubMachine subMachine in asset.SubMachines)
+            {
+                AddRules(asset, subMachine.Edges, ids);
+                AddRules(asset, subMachine.Routes, ids);
+            }
+
             AddLooks(ids, new Look(StateMachineStyle.TransitionColor, StateMachineStyle.TransitionArrowColor, StateMachineStyle.TransitionWidth));
 
-            // Only Entry has a fallback.
-            ref readonly RuleSet entry = ref asset.EntryRules;
-            if (entry.Fallback != StateInfo.None && entry.FallbackTransitionId.isValid)
-                s_dashedIds.Add(entry.FallbackTransitionId);
+            // Only Entries and boxes have fallbacks, their Always rules.
+            foreach (CompiledSubMachine subMachine in asset.SubMachines)
+            {
+                if (subMachine.Entry.HasFallback && subMachine.Entry.FallbackTransitionId.isValid)
+                    s_dashedIds.Add(subMachine.Entry.FallbackTransitionId);
+                if (subMachine.Routes.HasFallback && subMachine.Routes.FallbackTransitionId.isValid)
+                    s_dashedIds.Add(subMachine.Routes.FallbackTransitionId);
+            }
         }
 
         static void AddLooks(HashSet<Hash128> ids, Look look)
@@ -458,7 +511,7 @@ namespace MyGameDevTools.StateMachine.Editor
             for (int i = rules.First, end = rules.First + rules.Count; i < end; i++)
                 if (asset.Rules[i].TransitionId.isValid)
                     into.Add(asset.Rules[i].TransitionId);
-            if (rules.Fallback != StateInfo.None && rules.FallbackTransitionId.isValid)
+            if (rules.HasFallback && rules.FallbackTransitionId.isValid)
                 into.Add(rules.FallbackTransitionId);
         }
 
@@ -499,8 +552,10 @@ namespace MyGameDevTools.StateMachine.Editor
             s_shownProgressTick = uint.MaxValue;
             s_hasState = false;
             s_stateAnimates = false;
+            s_boxReferences.Clear();
             s_hasTaken = false;
-            s_takenId = default;
+            s_takenReferences.Clear();
+            s_takenIds.Clear();
             s_inMoment = false;
             s_exitTicks = null;
             s_restLooks.Clear();

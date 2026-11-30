@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Unity.GraphToolkit.Editor;
 using Unity.Scripting.LifecycleManagement;
+using UnityEngine;
 
 namespace MyGameDevTools.StateMachine.Editor
 {
@@ -56,17 +57,60 @@ namespace MyGameDevTools.StateMachine.Editor
 
         sealed class Walk
         {
+            /// <summary>One canvas: the root graph or a sub-machine's, and what the first pass found on it.</summary>
+            sealed class Canvas
+            {
+                public Unity.GraphToolkit.Editor.StateMachine Graph;
+                public int SubMachine;
+
+                /// <summary>The box this canvas belongs to, on its parent's canvas; null for the root.</summary>
+                public IState Box;
+
+                public string Name;
+                public readonly List<IState> Entries = new List<IState>();
+                public readonly List<IState> AnyStates = new List<IState>();
+                public readonly List<Exit> Exits = new List<Exit>();
+                public readonly List<IState> Boxes = new List<IState>();
+                public readonly List<IState> States = new List<IState>();
+                public readonly Dictionary<string, int> ExitsByName = new Dictionary<string, int>(StringComparer.Ordinal);
+            }
+
+            /// <summary>Where the rule being compiled is drawn from, which decides what its conditions may read.</summary>
+            struct RuleContext
+            {
+                public RuleSource Source;
+
+                /// <summary>The sub-machine Ticks In Sub-Machine reads, or <see cref="StateInfo.None"/> where it can't be used.</summary>
+                public int TimedSubMachine;
+
+                /// <summary>For a rule from a box, its sub-machine's canvas, whose exits Exited Via names; otherwise null.</summary>
+                public Canvas Box;
+
+                /// <summary>The canvas the rule is drawn on, whose Blackboard its variable conditions refer to.</summary>
+                public Canvas Canvas;
+
+                public string Label;
+            }
+
             readonly StateMachineGraph _graph;
             readonly bool _invokeBuilders;
             readonly List<Diagnostic> _diagnostics;
             readonly StateMachineAssetBuilder _builder = new StateMachineAssetBuilder();
             readonly Dictionary<IState, int> _indices = new Dictionary<IState, int>();
-            readonly List<IState> _built = new List<IState>();
             readonly Dictionary<int, RuntimeState> _runtimes = new Dictionary<int, RuntimeState>();
+            readonly Dictionary<IState, Canvas> _boxes = new Dictionary<IState, Canvas>();
+            readonly Dictionary<IState, int> _exits = new Dictionary<IState, int>();
+            readonly List<Canvas> _canvases = new List<Canvas>();
+            readonly HashSet<Hash128> _visited = new HashSet<Hash128>();
+
+            /// <summary>Per sub-machine, the exits some Exited Via on its box names.</summary>
+            readonly Dictionary<int, HashSet<int>> _routedExits = new Dictionary<int, HashSet<int>>();
+
             readonly string _context;
             IReadOnlyList<ContextValueDefinition> _values;
             Type _valuesType;
             bool _valuesResolved;
+            RuleContext _rule;
 
             public Walk(StateMachineGraph graph, bool invokeBuilders, List<Diagnostic> diagnostics)
             {
@@ -83,6 +127,7 @@ namespace MyGameDevTools.StateMachine.Editor
 
             static string Describe(object context) => context switch
             {
+                Exit exit => $"Exit '{exit.Name}'",
                 IState state => state.Title,
                 ICondition condition => condition.GetType().Name,
                 _ => context?.ToString(),
@@ -91,40 +136,131 @@ namespace MyGameDevTools.StateMachine.Editor
             public StateMachineAssetBuilder Run()
             {
                 _builder.GraphId = _graph.ID;
-                List<IState> states = _graph.GetStates().ToList();
-                List<IState> entries = states.Where(s => s is Entry).ToList();
-                List<IState> anyStates = states.Where(s => s is AnyState).ToList();
+                Collect(_graph, StateMachineAssetBuilder.Root, null);
 
-                foreach (IState state in states)
-                {
-                    if (state is Entry || state is AnyState)
-                        continue;
-                    AddState(state);
-                }
+                foreach (Canvas canvas in _canvases)
+                    CompileCanvas(canvas);
 
-                // A brand-new graph has nothing to report on yet.
-                if (entries.Count == 0 && states.Count > 0)
-                    Error("This state machine has no Entry state, so it has nowhere to start. Add an Entry and give it an Always transition.", states.FirstOrDefault());
-                for (int i = 1; i < entries.Count; i++)
-                    Error("A state machine has exactly one Entry. Remove this one.", entries[i]);
-
-                if (entries.Count > 0)
-                {
-                    bool hasFallback = CompileRules(entries[0], StateMachineAssetBuilder.Entry, canTransitionToSelf: false);
-                    if (!hasFallback)
-                        Error("Entry needs a transition whose only condition is Always, so the machine always has a state to start in.", entries[0]);
-                }
-
-                foreach (IState anyState in anyStates)
-                    CompileRules(anyState, StateMachineAssetBuilder.AnyState, ((AnyState)anyState).CanTransitionToSelf);
-
-                foreach (IState state in _built)
-                    CompileRules(state, _indices[state], canTransitionToSelf: false);
-
+                CheckExitsAreRouted();
                 return _builder;
             }
 
-            void AddState(IState state)
+            /// <summary>The first pass: every state, box and exit gets its index before any rule refers to one.</summary>
+            Canvas Collect(Unity.GraphToolkit.Editor.StateMachine graph, int subMachine, IState box)
+            {
+                var canvas = new Canvas { Graph = graph, SubMachine = subMachine, Box = box, Name = box?.Title };
+                _canvases.Add(canvas);
+                List<IState> states = graph.GetStates().ToList();
+
+                foreach (IState state in states)
+                {
+                    switch (state)
+                    {
+                        case Entry _: canvas.Entries.Add(state); break;
+                        case AnyState _: canvas.AnyStates.Add(state); break;
+                        case Exit exit: canvas.Exits.Add(exit); break;
+                        case ISubgraphState _: canvas.Boxes.Add(state); break;
+                        default: AddState(state, subMachine, canvas); break;
+                    }
+                }
+
+                CheckEntries(canvas, states);
+                AddExits(canvas);
+
+                foreach (IState boxState in canvas.Boxes)
+                {
+                    Unity.GraphToolkit.Editor.StateMachine inner = ((ISubgraphState)boxState).GetSubgraphAsStateMachine();
+                    if (inner == null)
+                    {
+                        Error($"'{boxState.Title}' has no state machine inside it. Give it one, or remove it.", boxState);
+                        continue;
+                    }
+
+                    if (inner.AssetGuid != default)
+                    {
+                        Error($"'{boxState.Title}' uses a state machine from another file. Only sub-machines stored in this graph are supported: unpack it to a local subgraph.", boxState);
+                        continue;
+                    }
+
+                    if (!(inner is StateMachineGraph innerGraph) || innerGraph.ContextType != _graph.ContextType)
+                    {
+                        Error($"'{boxState.Title}' holds a state machine that isn't a {_graph.GetType().Name}, so its states can't run on a {_context}.", boxState);
+                        continue;
+                    }
+
+                    if (!_visited.Add(inner.ID))
+                    {
+                        Error($"'{boxState.Title}' holds a state machine that already appears around it.", boxState);
+                        continue;
+                    }
+
+                    int nested = _builder.AddSubMachine(boxState.Title, subMachine, boxState.ID);
+                    _boxes[boxState] = Collect(inner, nested, boxState);
+                }
+
+                return canvas;
+            }
+
+            void CheckEntries(Canvas canvas, List<IState> states)
+            {
+                if (canvas.Box == null)
+                {
+                    // A brand-new graph has nothing to report on yet.
+                    if (canvas.Entries.Count == 0 && states.Count > 0)
+                        Error("This state machine has no Entry state, so it has nowhere to start. Add an Entry and give it an Always transition.", states.FirstOrDefault());
+                }
+                else if (canvas.Entries.Count == 0)
+                {
+                    Error($"'{canvas.Name}' has no Entry, so it has nowhere to start. Open it, add an Entry and give it an Always transition.", canvas.Box);
+                }
+
+                string machine = canvas.Box == null ? "A state machine" : $"'{canvas.Name}'";
+                for (int i = 1; i < canvas.Entries.Count; i++)
+                    Error($"{machine} has exactly one Entry. Remove this one.", canvas.Entries[i]);
+
+                if (canvas.Entries.Count > 0)
+                    AddHooks(canvas.Entries[0], canvas.SubMachine);
+            }
+
+            /// <summary>A custom Entry that builds a runtime state gives its machine enter, tick and exit hooks.</summary>
+            void AddHooks(IState entry, int subMachine)
+            {
+                if (!_graph.BuildsState(entry))
+                {
+                    if (entry.GetType() != typeof(Entry))
+                        Warning($"'{entry.Title}' ({entry.GetType().Name}) is a custom Entry but doesn't build hooks for {_context}: implement IStateBuilder<{_context}>, or use the plain Entry.", entry);
+                    return;
+                }
+
+                RuntimeState hooks = _invokeBuilders ? Invoke(() => _graph.BuildState(entry), entry, "state") : Placeholder.State;
+                if (hooks != null)
+                    _builder.SetHooks(subMachine, hooks);
+            }
+
+            void AddExits(Canvas canvas)
+            {
+                foreach (Exit exit in canvas.Exits)
+                {
+                    if (canvas.Box == null)
+                    {
+                        Error("An Exit only works inside a sub-machine: the root machine has nothing to exit to. Remove it.", exit);
+                        continue;
+                    }
+
+                    string name = exit.Name;
+                    if (canvas.ExitsByName.ContainsKey(name))
+                    {
+                        Error($"'{canvas.Name}' already has an Exit named '{name}'. Give each exit its own name.", exit);
+                        continue;
+                    }
+
+                    int index = _builder.AddExit(canvas.SubMachine, name);
+                    canvas.ExitsByName[name] = index;
+                    _exits[exit] = index;
+                }
+            }
+
+            void AddState(IState state, int subMachine, Canvas canvas)
             {
                 if (!_graph.BuildsState(state))
                 {
@@ -136,10 +272,10 @@ namespace MyGameDevTools.StateMachine.Editor
                 if (runtime == null)
                     return;
 
-                int index = _builder.AddState(state.Title, runtime, state.ID);
+                int index = _builder.AddState(state.Title, runtime, state.ID, subMachine);
                 _indices[state] = index;
                 _runtimes[index] = runtime;
-                _built.Add(state);
+                canvas.States.Add(state);
             }
 
             T Invoke<T>(Func<T> build, object context, string kind) where T : class
@@ -170,19 +306,82 @@ namespace MyGameDevTools.StateMachine.Editor
                 return built;
             }
 
-            /// <returns>Whether the state got a fallback.</returns>
-            bool CompileRules(IState from, int fromIndex, bool canTransitionToSelf)
+            /// <summary>The second pass: every transition drawn on one canvas.</summary>
+            void CompileCanvas(Canvas canvas)
+            {
+                int subMachine = canvas.SubMachine;
+                if (canvas.Entries.Count > 0)
+                {
+                    bool hasFallback = CompileRules(canvas.Entries[0], canvas, RuleSource.EntryOf(subMachine), StateInfo.None, null, canTransitionToSelf: false);
+                    if (!hasFallback)
+                        Error(canvas.Box == null
+                            ? "Entry needs a transition whose only condition is Always, so the machine always has a state to start in."
+                            : $"The Entry of '{canvas.Name}' needs a transition whose only condition is Always, so the sub-machine always has a state to start in.",
+                            canvas.Entries[0]);
+                }
+
+                foreach (IState anyState in canvas.AnyStates)
+                    CompileRules(anyState, canvas, RuleSource.AnyStateOf(subMachine), subMachine, null, ((AnyState)anyState).CanTransitionToSelf);
+
+                foreach (IState state in canvas.States)
+                    CompileRules(state, canvas, RuleSource.State(_indices[state]), subMachine, null, canTransitionToSelf: false);
+
+                foreach (IState box in canvas.Boxes)
+                {
+                    if (_boxes.TryGetValue(box, out Canvas inner))
+                        CompileRules(box, canvas, RuleSource.SubMachine(inner.SubMachine), inner.SubMachine, inner, canTransitionToSelf: false);
+                }
+
+                foreach (Exit exit in canvas.Exits)
+                {
+                    foreach (ITransition transition in exit.GetOutgoingTransitions())
+                        Warning($"'{Describe(exit)} → {transition.ToState?.Title}' leaves an Exit, which hands over to the sub-machine's box instead. The transition is ignored.", transition);
+                }
+            }
+
+            bool TryTarget(IState to, out RuleTarget target)
+            {
+                if (to != null && _indices.TryGetValue(to, out int state))
+                {
+                    target = RuleTarget.State(state);
+                    return true;
+                }
+
+                if (to != null && _boxes.TryGetValue(to, out Canvas inner))
+                {
+                    target = RuleTarget.SubMachine(inner.SubMachine);
+                    return true;
+                }
+
+                if (to != null && _exits.TryGetValue(to, out int exit))
+                {
+                    target = RuleTarget.Exit(exit);
+                    return true;
+                }
+
+                target = RuleTarget.None;
+                return false;
+            }
+
+            /// <returns>Whether the source got a fallback.</returns>
+            bool CompileRules(IState from, Canvas canvas, RuleSource source, int timedSubMachine, Canvas box, bool canTransitionToSelf)
             {
                 bool hasFallback = false;
                 foreach (ITransition transition in from.GetOutgoingTransitions())
                 {
                     IState to = transition.ToState;
-                    string label = $"{from.Title} → {to?.Title}";
-                    if (to == null || !_indices.TryGetValue(to, out int toIndex))
+                    string label = $"{Describe(from)} → {Describe(to)}";
+                    if (!TryTarget(to, out RuleTarget target))
                     {
                         if (to is Entry || to is AnyState)
                             Warning($"'{label}' leads into {to.Title}, which can't be entered. The transition is ignored.", transition);
-                        continue; // a state that doesn't build is already reported
+                        continue; // a state that doesn't build, a broken box or a duplicate exit is already reported
+                    }
+
+                    if (source.Kind == RuleSource.SourceKind.Entry && target.Kind == RuleTargetKind.Exit)
+                    {
+                        Error($"'{label}' would leave '{canvas.Name}' as soon as it's entered. Lead Entry to a state.", transition);
+                        continue;
                     }
 
                     foreach (ITransitionRule rule in transition.GetRules())
@@ -199,15 +398,17 @@ namespace MyGameDevTools.StateMachine.Editor
 
                         if (IsFallback(rule))
                         {
-                            if (fromIndex == StateMachineAssetBuilder.AnyState)
+                            if (source.Kind == RuleSource.SourceKind.AnyState)
                                 Error($"Any State can't have an Always transition ('{label}'): it would fire from every state on every tick.", transition);
-                            else if (fromIndex != StateMachineAssetBuilder.Entry)
-                                Error($"'{from.Title}' can't have an Always transition ('{label}'): only Entry can. To leave the state when it finishes, use When Done.", transition);
+                            else if (source.Kind == RuleSource.SourceKind.State)
+                                Error($"'{from.Title}' can't have an Always transition ('{label}'): only Entry and a sub-machine's box can. To leave the state when it finishes, use When Done.", transition);
                             else if (hasFallback)
-                                Error($"Entry has more than one Always transition. Keep one: it's the only one ever taken.", transition);
+                                Error(source.Kind == RuleSource.SourceKind.SubMachine
+                                    ? $"'{from.Title}' has more than one Always transition. Keep one: it's where every exit not routed by Exited Via goes."
+                                    : $"{(canvas.Box == null ? "Entry" : $"The Entry of '{canvas.Name}'")} has more than one Always transition. Keep one: it's the only one ever taken.", transition);
                             else
                             {
-                                _builder.SetFallback(fromIndex, toIndex, transition.ID);
+                                _builder.SetFallback(source, target, transition.ID);
                                 hasFallback = true;
                             }
 
@@ -216,16 +417,25 @@ namespace MyGameDevTools.StateMachine.Editor
 
                         if (Contains<WhenDoneCondition>(root))
                         {
-                            if (fromIndex == StateMachineAssetBuilder.Entry)
+                            if (source.Kind == RuleSource.SourceKind.Entry)
                             {
-                                Error($"Entry can't use When Done ('{label}'): no state has run yet, so nothing can be done. Use Always or another condition.", transition);
+                                Error($"Entry can't use When Done ('{label}'): no state {(canvas.Box == null ? "has run" : $"inside '{canvas.Name}' has run")} yet, so nothing can be done. Use Always or another condition.", transition);
                                 continue;
                             }
 
                             // Only the built state can tell whether it ever finishes; validation runs no game code.
-                            if (_runtimes.TryGetValue(fromIndex, out RuntimeState runtime) && _invokeBuilders && !runtime.CanFinish)
+                            if (source.Kind == RuleSource.SourceKind.State && _invokeBuilders && _runtimes.TryGetValue(source.Index, out RuntimeState runtime) && !runtime.CanFinish)
                                 BuildWarning($"'{label}' waits for When Done, but {runtime.GetType().Name} never finishes: override Progress or IsDone in it, or use another condition.", transition);
                         }
+
+                        _rule = new RuleContext
+                        {
+                            Source = source,
+                            TimedSubMachine = source.Kind == RuleSource.SourceKind.Entry ? StateInfo.None : timedSubMachine,
+                            Box = box,
+                            Canvas = canvas,
+                            Label = label,
+                        };
 
                         if (!TryCompile(root, out int node, out string problem))
                         {
@@ -233,11 +443,32 @@ namespace MyGameDevTools.StateMachine.Editor
                             continue;
                         }
 
-                        _builder.AddRule(fromIndex, toIndex, node, canTransitionToSelf, transition.ID);
+                        _builder.AddRule(source, target, node, canTransitionToSelf, transition.ID);
                     }
                 }
 
                 return hasFallback;
+            }
+
+            /// <summary>Every exit needs somewhere to go: the box's Always, or an Exited Via naming it.</summary>
+            void CheckExitsAreRouted()
+            {
+                foreach (Canvas canvas in _canvases)
+                {
+                    if (canvas.Box == null || canvas.Exits.Count == 0)
+                        continue;
+
+                    bool hasAlways = canvas.Box.GetOutgoingTransitions().Any(t => TryTarget(t.ToState, out _) && t.GetRules().Any(r => r.Enabled && IsFallback(r)));
+                    if (hasAlways)
+                        continue;
+
+                    _routedExits.TryGetValue(canvas.SubMachine, out HashSet<int> routed);
+                    foreach (Exit exit in canvas.Exits)
+                    {
+                        if (_exits.TryGetValue(exit, out int index) && (routed == null || !routed.Contains(index)))
+                            Error($"Nothing leaves '{canvas.Name}' through Exit '{exit.Name}'. Give the '{canvas.Name}' box an Always transition, or one with Exited Via '{exit.Name}'.", exit);
+                    }
+                }
             }
 
             bool TryCompile(ICondition condition, out int node, out string problem)
@@ -279,6 +510,26 @@ namespace MyGameDevTools.StateMachine.Editor
                     case TicksInStateVariableCondition ticksVsVariable:
                         return TryCompileTicksVsVariable(ticksVsVariable, out node, out problem);
 
+                    case TicksInSubMachineCondition ticksInSubMachine:
+                        if (_rule.TimedSubMachine == StateInfo.None)
+                        {
+                            problem = "Ticks In Sub-Machine can't be used on Entry: the sub-machine hasn't started yet.";
+                            return false;
+                        }
+
+                        if (ticksInSubMachine.Value < 0)
+                        {
+                            problem = $"Ticks In Sub-Machine compares against {ticksInSubMachine.Value}, but a sub-machine can't have run for a negative number of ticks.";
+                            return false;
+                        }
+
+                        node = _builder.TicksInSubMachine(ContextValueBinding.ToRuntime(ticksInSubMachine.Comparison), (uint)ticksInSubMachine.Value, _rule.TimedSubMachine);
+                        problem = null;
+                        return true;
+
+                    case ExitedViaCondition exitedVia:
+                        return TryCompileExitedVia(exitedVia, out node, out problem);
+
                     case AlwaysCondition _:
                         problem = "Always must be the only condition in its rule.";
                         return false;
@@ -310,6 +561,34 @@ namespace MyGameDevTools.StateMachine.Editor
                 return true;
             }
 
+            bool TryCompileExitedVia(ExitedViaCondition condition, out int node, out string problem)
+            {
+                node = -1;
+                Canvas box = _rule.Box;
+                if (box == null)
+                {
+                    problem = "Exited Via only works on a transition leaving a sub-machine's box.";
+                    return false;
+                }
+
+                string name = condition.Value?.Trim() ?? string.Empty;
+                if (!box.ExitsByName.TryGetValue(name, out int exit))
+                {
+                    problem = box.ExitsByName.Count == 0
+                        ? $"'{box.Name}' has no Exit, so Exited Via '{name}' never passes. Add an Exit named '{name}' inside it."
+                        : $"'{box.Name}' has no Exit named '{name}'. Its exits: {string.Join(", ", box.ExitsByName.Keys.Select(k => $"'{k}'"))}.";
+                    return false;
+                }
+
+                if (!_routedExits.TryGetValue(box.SubMachine, out HashSet<int> routed))
+                    _routedExits[box.SubMachine] = routed = new HashSet<int>();
+                routed.Add(exit);
+
+                node = _builder.ExitedVia(exit);
+                problem = null;
+                return true;
+            }
+
             bool TryCompileTicksVsVariable(TicksInStateVariableCondition condition, out int node, out string problem)
             {
                 node = -1;
@@ -319,7 +598,10 @@ namespace MyGameDevTools.StateMachine.Editor
                     return false;
                 }
 
-                IVariable variable = _graph.GetVariables().FirstOrDefault(v => v.ID == condition.Value);
+                // Each canvas has its own Blackboard; a sub-machine's conditions refer to its variables.
+                Unity.GraphToolkit.Editor.StateMachine canvasGraph = _rule.Canvas?.Graph ?? _graph;
+                IVariable variable = canvasGraph.GetVariables().FirstOrDefault(v => v.ID == condition.Value)
+                    ?? _graph.GetVariables().FirstOrDefault(v => v.ID == condition.Value);
                 if (variable == null)
                 {
                     problem = "Ticks In State vs Variable compares with a variable that was deleted: pick another in its row.";

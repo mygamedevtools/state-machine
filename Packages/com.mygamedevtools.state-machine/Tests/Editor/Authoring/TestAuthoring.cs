@@ -5,7 +5,7 @@ using UnityEditor.AssetImporters;
 
 namespace MyGameDevTools.StateMachine.Tests
 {
-    [Serializable, StateMachine(Extension)]
+    [Serializable, StateMachine(Extension, StateMachineOptions.SupportsSubgraphs)]
     public sealed class TestGraph : StateMachineGraph<RecordingContext>
     {
         public const string Extension = "smtestgraph";
@@ -43,6 +43,18 @@ namespace MyGameDevTools.StateMachine.Tests
     public sealed class PressConditionNode : Condition<string>, IConditionBuilder<RecordingContext>
     {
         public RuntimeCondition<RecordingContext> Build() => new PressCondition(Value);
+    }
+
+    /// <summary>An Entry with hooks: its sub-machine's runtime hooks log under the name set in its option.</summary>
+    [Serializable]
+    public sealed class HooksEntry : Entry, IStateBuilder<RecordingContext>
+    {
+        public const string NameOption = "Log Name";
+
+        protected override void OnDefineOptions(IOptionDefinitionContext context) =>
+            context.AddOption<string>(NameOption).WithDefaultValue("Hooks").Build();
+
+        public RuntimeState<RecordingContext> Build() => new RecordingState(this.Option<string>(NameOption));
     }
 
     /// <summary>Offered to the graph by auto-inclusion, but builds nothing.</summary>
