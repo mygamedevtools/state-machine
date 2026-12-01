@@ -83,9 +83,6 @@ const config = {
               // this only needs a bump when a new minor ships.
               label: '0.3.x'
             },
-            '0.2.0': {
-              label: '0.2.x'
-            },
           }
         },
         blog: false,
