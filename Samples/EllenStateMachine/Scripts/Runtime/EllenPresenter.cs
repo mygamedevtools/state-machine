@@ -2,19 +2,38 @@ using UnityEngine;
 
 namespace MyGameDevTools.StateMachine.Samples
 {
-    /// <summary>Shows Ellen's body and active state on her Animator. Presentation only: it reads, and never moves the body.</summary>
+    /// <summary>Shows Ellen's body and what she's doing on her Animator. Presentation only: it never moves the body.</summary>
     /// <remarks>
+    /// <para>
+    /// The Animator controller has its own states and transitions, as any character's would, driven by parameters.
+    /// The graph's states set the parameters that mirror them when they're entered and left: Grounded, ComboStep,
+    /// Hurt and Dead, and Hit, a trigger that restarts the hit reaction. Every frame, the active state's
+    /// <c>OnFrame</c> feeds the continuous ones: Speed, from the move input, and VerticalSpeed, from the body.
+    /// </para>
+    /// <para>
+    /// Mirrored bools and ints are safe however many ticks run between two Animator updates; a trigger is reset when
+    /// its state is left, so one the Animator hasn't consumed yet can't fire after the fact. Nothing reads the
+    /// Animator back, and its exit times only shape the visuals: what she can do next is the graph's decision.
+    /// </para>
+    /// <para>
     /// The body moves once per fixed step, so the visual is drawn one step behind, blended between the last two
-    /// positions, which keeps it smooth at any frame rate. The Animator gets the body's measured speed and plays
-    /// the active state's clip. The clips carry no root motion: the body moves from input, in fixed steps.
+    /// positions, which keeps it smooth at any frame rate. The clips carry no root motion: the body moves from
+    /// input, in fixed steps.
+    /// </para>
     /// </remarks>
     public sealed class EllenPresenter
     {
-        static readonly int Speed = Animator.StringToHash("Speed");
-        static readonly int VerticalSpeed = Animator.StringToHash("VerticalSpeed");
+        // The parameters the sample's Animator controller defines.
+        public static readonly int Speed = Animator.StringToHash("Speed");
+        public static readonly int VerticalSpeed = Animator.StringToHash("VerticalSpeed");
+        public static readonly int Grounded = Animator.StringToHash("Grounded");
+        public static readonly int ComboStep = Animator.StringToHash("ComboStep");
+        public static readonly int Hurt = Animator.StringToHash("Hurt");
+        public static readonly int Hit = Animator.StringToHash("Hit");
+        public static readonly int Dead = Animator.StringToHash("Dead");
 
         const float TurnRate = 18f;
-        const float CrossFadeSeconds = 0.08f;
+        const float SpeedDamping = 0.08f;
 
         readonly EllenBody _body;
         readonly Animator _animator;
@@ -26,8 +45,6 @@ namespace MyGameDevTools.StateMachine.Samples
         uint _lastTick;
         bool _started;
         int _teleports;
-        string _shownState;
-        uint _shownEnteredTick;
 
         public EllenPresenter(EllenBody body, Animator animator)
         {
@@ -36,8 +53,11 @@ namespace MyGameDevTools.StateMachine.Samples
             _visual = animator != null ? animator.transform : null;
         }
 
-        /// <summary>Called from the active state's <c>OnFrame</c>, with the Animator state it plays.</summary>
-        public void Present(string animatorState, in StateInfo info)
+        /// <summary>
+        /// Called from the active state's <c>OnFrame</c>: places the visual between the last two steps, and feeds the
+        /// Animator its continuous parameters, with <paramref name="speed"/> for the locomotion blend tree.
+        /// </summary>
+        public void Present(in StateInfo info, float speed)
         {
             if (_animator == null)
                 return;
@@ -66,19 +86,35 @@ namespace MyGameDevTools.StateMachine.Samples
             _facing = Quaternion.Slerp(_facing, Quaternion.Euler(0f, body.eulerAngles.y, 0f), 1f - Mathf.Exp(-TurnRate * Time.deltaTime));
             _visual.SetPositionAndRotation(Vector3.Lerp(_from, _to, alpha), _facing);
 
-            _animator.SetFloat(Speed, new Vector2(_velocity.x, _velocity.z).magnitude, 0.08f, Time.deltaTime);
+            _animator.SetFloat(Speed, speed, SpeedDamping, Time.deltaTime);
             _animator.SetFloat(VerticalSpeed, _velocity.y);
+        }
 
-            // A new entry, including re-entering the same state, restarts its clip.
-            if (animatorState != _shownState || info.EnteredTick != _shownEnteredTick)
-            {
-                if (animatorState == _shownState)
-                    _animator.Play(animatorState, 0, 0f);
-                else
-                    _animator.CrossFadeInFixedTime(animatorState, CrossFadeSeconds);
-                _shownState = animatorState;
-                _shownEnteredTick = info.EnteredTick;
-            }
+        // For the states' OnEnter and OnExit. They run in the fixed step; the Animator picks the values up on its next
+        // update, which is what presentation needs.
+
+        public void SetBool(int parameter, bool value)
+        {
+            if (_animator != null)
+                _animator.SetBool(parameter, value);
+        }
+
+        public void SetInteger(int parameter, int value)
+        {
+            if (_animator != null)
+                _animator.SetInteger(parameter, value);
+        }
+
+        public void SetTrigger(int parameter)
+        {
+            if (_animator != null)
+                _animator.SetTrigger(parameter);
+        }
+
+        public void ResetTrigger(int parameter)
+        {
+            if (_animator != null)
+                _animator.ResetTrigger(parameter);
         }
     }
 }

@@ -6,8 +6,8 @@ namespace MyGameDevTools.StateMachine
 {
     /// <summary>Assembles a <see cref="StateMachineAsset"/>. Used by the importer, and by tests to build machines without a graph.</summary>
     /// <remarks>
-    /// Rules are added in evaluation order. A fallback is stored apart from the conditional rules and is only
-    /// taken when none of them passes, whatever order it was added in.
+    /// Rules are added in evaluation order. Entry's fallback is stored apart from its conditional rules and is only
+    /// taken when none of them passes, whatever order it was added in. No other state has a fallback.
     /// </remarks>
     internal sealed class StateMachineAssetBuilder
     {
@@ -21,8 +21,6 @@ namespace MyGameDevTools.StateMachine
         readonly List<Hash128> _stateIds = new List<Hash128>();
         readonly List<RuntimeState> _states = new List<RuntimeState>();
         readonly List<List<CompiledRule>> _stateRules = new List<List<CompiledRule>>();
-        readonly List<int> _stateFallbacks = new List<int>();
-        readonly List<Hash128> _stateFallbackIds = new List<Hash128>();
         readonly List<CompiledRule> _anyStateRules = new List<CompiledRule>();
         readonly List<CompiledRule> _entryRules = new List<CompiledRule>();
         int _entryFallback = StateInfo.None;
@@ -44,8 +42,6 @@ namespace MyGameDevTools.StateMachine
             _stateIds.Add(id);
             _states.Add(state ?? throw new ArgumentNullException(nameof(state)));
             _stateRules.Add(new List<CompiledRule>());
-            _stateFallbacks.Add(StateInfo.None);
-            _stateFallbackIds.Add(default);
             return _states.Count - 1;
         }
 
@@ -89,6 +85,13 @@ namespace MyGameDevTools.StateMachine
             return _nodes.Count - 1;
         }
 
+        /// <summary>A When Done leaf: passes once the active state's <c>IsDone</c> does. Returns its node index.</summary>
+        public int WhenDone()
+        {
+            _nodes.Add(new ConditionNode { Kind = ConditionNodeKind.WhenDone });
+            return _nodes.Count - 1;
+        }
+
         /// <summary>A group that passes when all of its children pass. An empty group never passes.</summary>
         public int And(params int[] children) => Group(ConditionNodeKind.And, children);
 
@@ -114,24 +117,17 @@ namespace MyGameDevTools.StateMachine
             RulesOf(from).Add(new CompiledRule { Target = to, Root = root, CanTransitionToSelf = canTransitionToSelf, TransitionId = transitionId });
         }
 
-        /// <summary>The state <paramref name="from"/> moves to when none of its conditional rules passes.</summary>
+        /// <summary>
+        /// The state the machine starts in when none of Entry's conditional rules passes. Only <see cref="Entry"/> has
+        /// a fallback: on any other state it would be taken on the first tick, so the state would never last.
+        /// </summary>
         public void SetFallback(int from, int to, Hash128 transitionId = default)
         {
             CheckState(to, nameof(to));
-            if (from == AnyState)
-                throw new ArgumentException("Any State can't have a fallback: it would fire from every state on every tick.", nameof(from));
-            if (from == Entry)
-            {
-                _entryFallback = to;
-                _entryFallbackId = transitionId;
-                return;
-            }
-
-            CheckState(from, nameof(from));
-            if (from == to)
-                throw new ArgumentException("A state can't fall back to itself: it would re-enter every tick.", nameof(from));
-            _stateFallbacks[from] = to;
-            _stateFallbackIds[from] = transitionId;
+            if (from != Entry)
+                throw new ArgumentException("Only Entry has a fallback. To leave a state when it finishes, add a When Done rule.", nameof(from));
+            _entryFallback = to;
+            _entryFallbackId = transitionId;
         }
 
         public StateMachineAsset Build(string name = null)
@@ -139,7 +135,7 @@ namespace MyGameDevTools.StateMachine
             var rules = new List<CompiledRule>();
             var stateRules = new RuleSet[_states.Count];
             for (int i = 0; i < stateRules.Length; i++)
-                stateRules[i] = Flatten(_stateRules[i], _stateFallbacks[i], _stateFallbackIds[i], rules);
+                stateRules[i] = Flatten(_stateRules[i], StateInfo.None, default, rules);
             RuleSet anyState = Flatten(_anyStateRules, StateInfo.None, default, rules);
             RuleSet entry = Flatten(_entryRules, _entryFallback, _entryFallbackId, rules);
 

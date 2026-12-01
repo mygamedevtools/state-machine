@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace MyGameDevTools.StateMachine
 {
-    /// <summary>The rules leaving one state: a range of conditional rules, then at most one fallback.</summary>
+    /// <summary>The rules leaving one state: a range of conditional rules, then, for Entry only, its fallback.</summary>
     [Serializable]
     internal struct RuleSet
     {
@@ -13,7 +13,10 @@ namespace MyGameDevTools.StateMachine
         /// <summary>How many conditional rules, evaluated in order.</summary>
         public int Count;
 
-        /// <summary>The state an <c>Always</c> rule leads to, taken only when no conditional rule passes; <see cref="StateInfo.None"/> when there is none.</summary>
+        /// <summary>
+        /// The state Entry's <c>Always</c> rule leads to, taken only when no conditional rule passes;
+        /// <see cref="StateInfo.None"/> for every other state, which has none.
+        /// </summary>
         public int Fallback;
 
         /// <summary>The authored transition the fallback belongs to, for live highlighting.</summary>
@@ -43,6 +46,9 @@ namespace MyGameDevTools.StateMachine
         Condition,
         Value,
         TicksInState,
+
+        /// <summary>The built-in When Done condition: passes once the active state's <c>IsDone</c> does.</summary>
+        WhenDone,
     }
 
     /// <summary>

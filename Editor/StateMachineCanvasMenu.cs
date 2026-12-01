@@ -7,7 +7,7 @@ namespace MyGameDevTools.StateMachine.Editor
 {
     /// <summary>
     /// The package's canvas menu entries: one creates a Blackboard variable for every context value the graph
-    /// doesn't have yet, the other toggles live highlighting.
+    /// doesn't have yet, the others toggle live highlighting and its following of the active state.
     /// </summary>
     static class StateMachineCanvasMenu
     {
@@ -23,6 +23,9 @@ namespace MyGameDevTools.StateMachine.Editor
 
             bool highlighting = LiveHighlighter.Enabled;
             context.AppendAction(highlighting ? "Turn Off Live Highlighting" : "Turn On Live Highlighting", () => LiveHighlighter.Enabled = !highlighting);
+
+            bool following = CanvasFollow.Enabled;
+            context.AppendAction(following ? "Stop Following the Active State" : "Follow the Active State", () => CanvasFollow.Enabled = !following);
         }
 
         internal static List<ContextValueDefinition> Missing(StateMachineGraph graph)

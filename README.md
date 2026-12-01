@@ -8,6 +8,9 @@ runtime that ticks once per fixed step.
 public sealed class Dashing : RuntimeState<CharacterContext>
 {
     public override void OnTick(CharacterContext c, in StateInfo info) => c.Dash.Step(info.TicksInState);
+
+    // Optional: how far through the dash it is, so a "When Done" transition can leave when it ends.
+    public override float? Progress(CharacterContext c, in StateInfo info) => info.TicksInState / (float)c.Dash.DurationTicks;
 }
 
 public sealed class AttackPressed : RuntimeCondition<CharacterContext>
@@ -22,7 +25,7 @@ You draw the states and transitions in a graph. The importer compiles the graph 
 small runner per object, one loop for all of them.
 
 Graph Toolkit owns authoring. This package adds only what the toolkit leaves out: a runtime, an importer,
-`Entry` and `Any State`, the `Always` fallback, and the rules for which transition fires.
+`Entry` and `Any State`, the `Always` and `When Done` conditions, and the rules for which transition fires.
 
 ## Setting up a machine
 
@@ -72,6 +75,10 @@ class AttackPressedCondition : Condition, IConditionBuilder<CharacterContext>
     public RuntimeCondition<CharacterContext> Build() => new AttackPressed();
 }
 ```
+
+Graph Toolkit draws its own icon on a state that doesn't name one. For the package's plain card, with no icon,
+pass `StateMachineStyle.PlainState` as the `[State]` attribute's stylesheet: `State("Combat", null, "Dashing",
+StateMachineStyle.PlainState)`.
 
 `Build()` runs when the graph is imported, so it can read the state's options. A `Condition<T>` passes its
 `Value`, and its `Comparison` if it shows the dropdown, to the object it builds.
@@ -154,12 +161,12 @@ transition does the rest.
 *Break it and* the machine throws: starting, ticking or stopping a machine from one of its own callbacks is
 refused, because nothing could say which state is active halfway through.
 
-**5. When sibling rules pass together, creation order decides. `Always` is the only default.**
+**5. When sibling rules pass together, creation order decides. Entry's `Always` is the only default.**
 
 When two rules out of the same state both pass, the one created first wins, and the graph shows that order
 nowhere. That's fine when either outcome is acceptable, such as two presses landing on the same step. When one of
-them must win, make the conditions exclusive. `Always` is different: it's checked last, whatever order it was
-drawn in.
+them must win, make the conditions exclusive. Entry's `Always` is different: it's checked last, whatever order it
+was drawn in.
 
 *Break it and* a transition you meant to win can lose to one that happened to be drawn earlier. The editor and
 development builds name both, once per pair:
@@ -180,8 +187,7 @@ Each fixed step, for each machine:
 
 1. **At most one transition.** The runner checks, in this order:
    - every **Any State** transition;
-   - the active state's own transitions, in the order they were created;
-   - the active state's **Always** fallback.
+   - the active state's own transitions, in the order they were created.
 
    The first rule that passes fires: its true conditions get `OnTaken`, the old state gets `OnExit`, the new
    state gets `OnEnter`.
@@ -194,7 +200,7 @@ Transitions come first because reacting is what a player feels. A press or a hit
 arrives, and death interrupts before the old state acts again. The price is that a state ending itself from its
 own `OnTick` takes effect one tick later, 20 ms at 50 Hz.
 
-## Entry, Any State and Always
+## Entry, Any State and the built-in conditions
 
 **Entry** picks the initial state. Its transitions are checked once, when the machine starts, the same way as
 any other state's. So `Entry → Dying: Is Dead` before `Entry → Moving: Always` works as you'd expect. A graph
@@ -205,9 +211,25 @@ default they never re-enter the state that is already active, so a death transit
 tick. Turn on **Can Transition To Self** on an Any State node to let its transitions restart their target, for
 example so a new hit restarts a stagger. A graph can have several Any State nodes, each with its own setting.
 
-**Always** makes a transition the fallback: taken only when none of the state's other rules passes. It must be
-the only condition in its rule. A state has at most one, and Any State can't have one, since it would fire from
-every state on every tick.
+**Always** is Entry's fallback: the state the machine starts in when none of Entry's other rules passes. It must
+be the only condition in its rule, and only Entry can have it. On any other state it would be taken on the first
+tick no other rule passes, so the state would never last; to leave a state when it finishes, use When Done.
+
+**When Done** passes once the active state has finished what it does. The state decides: its runtime class
+overrides `Progress` when it knows its length, such as an attack that lasts thirty ticks, or `IsDone` when it
+finishes on something else, such as a dash that has covered its distance. Both must only read, like a condition's
+`Evaluate`, and get the context, so a length can differ per character:
+
+```csharp
+public override float? Progress(CharacterContext c, in StateInfo info) => info.TicksInState / (float)c.Combat.AttackTicks;
+public override bool IsDone(CharacterContext c, in StateInfo info) => c.Dash.Covered >= c.Dash.Distance;
+```
+
+`IsDone` defaults to `Progress` reaching 1, so a state that overrides neither never finishes, and the importer
+warns about a When Done rule that waits for one. When Done combines with other conditions like any other: `When
+Done` AND `Grounded` waits for both. On an Any State transition it asks the active state, so `Any State → Idle:
+When Done` sends every state that finishes to Idle. Entry can't use it: no state has run yet when Entry's rules
+are checked.
 
 **Ticks In State** compares how many fixed steps the active state has run with a number, counting from zero on
 the step it was entered. It's the tick-based counterpart of an Animator's exit time: `Ticks In State ≥ 20` ends a
@@ -269,6 +291,50 @@ context, not in the graph:
 The graph stays the shared behaviour; the context is the character. That's rule 1 of the contract, applied to a
 whole cast.
 
+## Driving an Animator
+
+The graph decides what a character is doing; its Animator controller decides how that looks, with the states,
+transitions and blend trees it already has. States tell the Animator through parameters, and nothing reads the
+Animator back, so the simulation never depends on it:
+
+- **What the graph decided, in `OnEnter` and `OnExit`.** Set the parameters that mirror the state when it's entered,
+  and clear them when it's left: a `Grounded` bool, a `ComboStep` int.
+- **Continuous values, in `OnFrame`.** Feed blend trees every frame: a `Speed` from the move input, a
+  `VerticalSpeed` from the body.
+
+```csharp
+public sealed class Airborne : RuntimeState<CharacterContext>
+{
+    public override void OnEnter(CharacterContext c, in StateInfo info) => c.Animator.SetBool(Grounded, false);
+    public override void OnExit(CharacterContext c, in StateInfo info) => c.Animator.SetBool(Grounded, true);
+}
+
+public sealed class Locomotion : RuntimeState<CharacterContext>
+{
+    public override void OnFrame(CharacterContext c, in StateInfo info) =>
+        c.Animator.SetFloat(Speed, c.Input.Move.magnitude * RunSpeed, 0.08f, Time.deltaTime);
+}
+```
+
+A few things keep the two in step:
+
+- **Prefer mirrored bools and ints to triggers.** Several ticks can run between two Animator updates, so a state can
+  be entered and left before the Animator looks: a bool set and cleared in between is never seen, which is fine,
+  but a trigger stays set and fires after the fact. Reset a trigger in `OnExit`.
+- **The Animator must allow what the graph allows, when it allows it.** If the graph lets a character attack the
+  tick it lands, the controller's landing state needs a transition to the attack. And the graph never waits for a
+  blend to finish, so set the blends' interruption source to Next State: then the next state's transitions can cut
+  them short. Otherwise the Animator finishes a blend first, by which time the graph may be two states further on,
+  somewhere the Animator has no transition to, and an attack plays out on an idle pose.
+- **Gameplay timing stays in the graph.** Windows and exits are Ticks In State; an Animator exit time only shapes
+  the visuals, and never ends a state.
+- **Read what the simulation read.** `OnFrame` reads the same intent `OnTick` used, from the context, rather than the
+  device, so the visual follows the tick's input. Input-driven values are intent, not motion: pushing against a wall
+  shows running in place, which most games accept. Use the body's measured velocity where you want motion.
+
+Ellen's states in the sample work this way. Her controller lands on its own, restarts the hit reaction on its `Hit`
+trigger, and follows `ComboStep` through the combo.
+
 ## The driver and the clock
 
 `StateMachineDriver` installs itself into the player loop, so there's no component to add and no script
@@ -304,8 +370,9 @@ each other. When fixed-input is installed, an extra assembly compiles itself in 
 **In the graph.** Validation runs on every edit and puts a marker on the state or transition concerned:
 
 - no Entry, or more than one;
-- an Entry without an Always transition;
-- an Always transition on Any State, more than one on a state, or one back to the same state;
+- an Entry without an Always transition, or with more than one;
+- an Always transition anywhere but Entry;
+- a When Done transition on Entry;
 - an empty rule, which never fires;
 - Always mixed with other conditions in one rule;
 - a state or condition that doesn't build for the graph's context;
@@ -316,7 +383,8 @@ with the asset path. The importer doesn't repeat them, so each problem is report
 reports nothing.
 
 **In the console.** The importer reports what only running your code can find: a `Build()` that throws or
-returns null, or a runtime object that isn't `[Serializable]`.
+returns null, or a runtime object that isn't `[Serializable]`, as errors, and a When Done transition on a state
+whose runtime class overrides neither `Progress` nor `IsDone`, so never finishes, as a warning.
 
 **At runtime, in the editor and development builds.** Overlapping siblings are named once each (rule 5), and a
 machine that can't start says why, naming the asset.
@@ -327,8 +395,17 @@ asset never runs stale code. That includes moving a runtime class to another ass
 ## Live highlighting
 
 In play mode, select a GameObject with a `StateMachineHost` and double-click the graph in its State Machine field.
-The active state's accent animates, and the transition it took last is drawn in green. It follows one machine at
-a time, only reads the runner, and does nothing while the window is closed. Turn it off and on from the canvas menu.
+The active state is outlined in amber, and its gray strip becomes a progress bar: the progress the state reports
+through `Progress`, or else its shortest exit on time alone, such as `Ticks In State ≥ 20`. A held state, one with
+neither, which stays until something happens, shows scrolling stripes instead. Every transition steps back, except
+for a moment after a state is entered, when the transition just taken is drawn bold in amber with a pulse running
+along it. The state just left and the transition taken into it turn tomato and fade out over a second.
+
+When a state becomes active out of view, the canvas pans to center it, at the same zoom, like the Animator window.
+It only moves when the active state changes, so you can pan around freely while a state is held.
+
+It follows one machine at a time, only reads the runner, and does nothing while the window is closed. Turn it off
+and on from the canvas menu, and the following too.
 
 The Blackboard in the graph window only shows each variable's default; Graph Toolkit has no way to show a running
 machine's values. Those are on the host instead: in play mode, every `StateMachineHost` inspector has an **Info**
@@ -359,15 +436,17 @@ Ellen's graph shows most of the package in one place:
 - **Combo 1** to **Combo 4** are one runtime state, `MeleeAttack`, used four times with different options. Each
   chain is *Attack Pressed* AND *Ticks In State ≥ open* AND *Ticks In State < exit*, and each exit is
   *Ticks In State ≥ exit*: the 3D Game Kit Animator's state-time windows and exit times, in fixed steps.
-- **Airborne → Landing** waits for the `IsGrounded` Blackboard variable, and **Landing** leaves after 20 ticks or
-  as soon as `HasMoveInput` is true: two rules on one transition.
+- **Airborne → Locomotion** waits for the `IsGrounded` Blackboard variable, so she can act the moment she lands.
+  The landing itself is her Animator controller's: it plays out standing still and gives way when she moves.
 - **Any State → Death** when `Health ≤ 0`, and a second **Any State (Re-entry)** → **Hurt** on *Was Hit*
   AND `Health > 0`, with Can Transition To Self on, so every hit restarts the stagger.
+- **Hurt → Locomotion** after 22 ticks, or as soon as `HasMoveInput` is true once the 10-tick knockback is over:
+  two rules on one transition.
 
 Everything that moves Ellen happens in `OnTick`, from her input surface, in fixed steps. The keyboard writer only
-writes intents, and the Animator only presents: `OnFrame` blends the visual between steps and plays the active
-state's clip. The clips' root motion is flattened, and each attack's lunge is simulated instead, so a player and a
-replay travel the same distance.
+writes intents. Her Animator controller keeps its own states and transitions, and her states drive it through
+parameters, as in [Driving an Animator](#driving-an-animator). The clips' root motion is flattened, and each attack's
+lunge is simulated instead, so a player and a replay travel the same distance.
 
 The **breakable boxes** run a second graph type, `BoxGraph`, so one scene shows two machines with different
 contexts side by side. Every box shares the compiled `Box` graph, each with its own runner:

@@ -68,6 +68,7 @@ namespace MyGameDevTools.StateMachine.Tests
         static ICondition Flag(string flag) => new FlagConditionNode { Value = flag };
         static ICondition Press(string press) => new PressConditionNode { Value = press };
         static ICondition Always() => new AlwaysCondition();
+        static ICondition WhenDone() => new WhenDoneCondition();
 
         StateMachineAsset Import()
         {
@@ -278,19 +279,80 @@ namespace MyGameDevTools.StateMachine.Tests
         }
 
         [Test]
-        public void TwoFallbacks_AndASelfFallback_AreErrors()
+        public void AlwaysOnAState_IsAnError_ThatPointsToWhenDone()
         {
             Entry entry = Add(new Entry());
-            NamedState skill = Named("Skill");
-            Connect(entry, skill, Always());
-            Connect(skill, Named("Dash"), Always());
-            ITransition second = Connect(skill, Named("Stomp"), Always());
-            ITransition self = Connect(skill, skill, Always());
+            NamedState attack = Named("Attack");
+            Connect(entry, attack, Always());
+            ITransition transition = Connect(attack, Named("Idle"), Always());
 
-            List<StateMachineCompiler.Diagnostic> diagnostics = Diagnose();
+            AssertReported(Diagnose(), $"'{attack.Title}' can't have an Always transition", isError: true, transition);
+            AssertReported(Diagnose(), "use When Done", isError: true, transition);
+        }
 
-            AssertReported(diagnostics, "more than one Always transition", isError: true, second);
-            AssertReported(diagnostics, "falls back to the same state", isError: true, self);
+        [Test]
+        public void TwoEntryFallbacks_AreAnError()
+        {
+            Entry entry = Add(new Entry());
+            Connect(entry, Named("Idle"), Always());
+            ITransition second = Connect(entry, Named("Moving"), Always());
+
+            AssertReported(Diagnose(), "Entry has more than one Always transition", isError: true, second);
+        }
+
+        // ---- When Done ----------------------------------------------------------------------------
+
+        [Test]
+        public void WhenDone_CompilesAndRuns()
+        {
+            Entry entry = Add(new Entry());
+            TimedStateNode attack = Add(new TimedStateNode());
+            NamedState idle = Named("Idle");
+            Connect(entry, attack, Always());
+            Connect(attack, idle, WhenDone());
+            StateMachineAsset asset = Import();
+            var machine = new RuntimeStateMachine<RecordingContext>(asset, new RecordingContext());
+
+            machine.Start(0);
+            machine.Tick(0);
+            machine.Tick(1);
+            Assert.IsInstanceOf<TimedState>(asset.GetState(machine.ActiveState), "One of two ticks.");
+            machine.Tick(2);
+
+            Assert.AreEqual("Idle", ((RecordingState)asset.GetState(machine.ActiveState)).Name);
+        }
+
+        [Test]
+        public void WhenDone_OnEntry_IsAnError()
+        {
+            Entry entry = Add(new Entry());
+            Connect(entry, Named("Idle"), Always());
+            ITransition transition = Connect(entry, Named("Moving"), WhenDone());
+
+            AssertReported(Diagnose(), "Entry can't use When Done", isError: true, transition);
+        }
+
+        [Test]
+        public void WhenDone_OnAStateThatNeverFinishes_IsABuildWarning()
+        {
+            Entry entry = Add(new Entry());
+            NamedState idle = Named("Idle");
+            Connect(entry, idle, Always());
+            ITransition transition = Connect(idle, Named("Moving"), Flag("go"), WhenDone());
+
+            Assert.IsFalse(Diagnose().Any(d => d.Message.Contains("never finishes")), "Validation runs no game code, so it can't tell.");
+            AssertReported(Diagnose(invokeBuilders: true), "RecordingState never finishes", isError: false, transition);
+        }
+
+        [Test]
+        public void WhenDone_OnAStateThatFinishes_IsNotReported()
+        {
+            Entry entry = Add(new Entry());
+            TimedStateNode attack = Add(new TimedStateNode());
+            Connect(entry, attack, Always());
+            Connect(attack, Named("Idle"), WhenDone());
+
+            Assert.IsEmpty(Diagnose(invokeBuilders: true));
         }
 
         [Test]
