@@ -12,16 +12,16 @@ namespace MyGameDevTools.StateMachine.Editor
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The active state is outlined in the highlight color, with its progress toward its exit on time as a bar over
+    /// The active state is outlined in amber, with its progress toward its exit on time as a bar over
     /// its strip: the progress the state reports itself, or else its shortest exit on time. A held state, one with
     /// neither, which stays until something happens, shows stripes scrolling forward
     /// instead. Every transition steps back, Any State's included. When the state's card can't be found, Graph
     /// Toolkit's own animation marks it instead.
     /// </para>
     /// <para>
-    /// For a moment after a state is entered, the transition just taken is drawn bold in the highlight color, with a
-    /// pulse running along it, and the state's own transitions stand out. Then they step back too, and only the
-    /// active state stays marked. Transitions fade between these looks rather than jump.
+    /// For a moment after a state is entered, the transition just taken is drawn bold in amber, with a pulse running
+    /// along it. Then it steps back too, and only the active state stays marked. When another state is entered, the one left and the transition taken into it
+    /// turn tomato and fade out. Transitions fade between these looks rather than jump.
     /// </para>
     /// <para>
     /// One character at a time, chosen by selection, so a thousand running machines cost nothing here. It only
@@ -34,7 +34,6 @@ namespace MyGameDevTools.StateMachine.Editor
     {
         const string EnabledKey = "MyGameDevTools.StateMachine.LiveHighlighting";
         const float TakenWidth = 6f;
-        const float NextWidth = 2.5f;
 
         /// <summary>
         /// How long the transitions stay highlighted after a state is entered, in real seconds, so the moment reads
@@ -87,7 +86,6 @@ namespace MyGameDevTools.StateMachine.Editor
         static Hash128 s_takenId;
         static bool s_inMoment;
         static double s_momentUntil;
-        static readonly List<Hash128> s_nextIds = new List<Hash128>();
         static uint? s_exitTicks;
         static readonly ActiveStateDecoration s_decoration = new ActiveStateDecoration();
 
@@ -103,6 +101,7 @@ namespace MyGameDevTools.StateMachine.Editor
         static readonly Dictionary<Hash128, Fade> s_fades = new Dictionary<Hash128, Fade>();
         static readonly List<Hash128> s_finishedFades = new List<Hash128>();
 
+
         /// <summary>How a transition is drawn: its line, its arrow, and its width.</summary>
         readonly struct Look
         {
@@ -116,8 +115,6 @@ namespace MyGameDevTools.StateMachine.Editor
                 Fill = fill;
                 Width = width;
             }
-
-            public Look WithWidth(float width) => new Look(Line, Fill, width);
 
             public static Look Lerp(in Look from, in Look to, float t) =>
                 new Look(Color.Lerp(from.Line, to.Line, t), Color.Lerp(from.Fill, to.Fill, t), Mathf.Lerp(from.Width, to.Width, t));
@@ -134,7 +131,8 @@ namespace MyGameDevTools.StateMachine.Editor
         }
 
         static Look Dimmed => new Look(StateMachineStyle.DimmedColor, StateMachineStyle.DimmedColor, StateMachineStyle.TransitionWidth);
-        static Look Taken => new Look(StateMachineStyle.HighlightColor, StateMachineStyle.HighlightColor, TakenWidth);
+        static Look Taken => new Look(StateMachineStyle.ActiveColor, StateMachineStyle.ActiveColor, TakenWidth);
+        static Look Past(float width) => new Look(StateMachineStyle.PastColor, StateMachineStyle.PastColor, width);
 
         public static bool Enabled
         {
@@ -193,7 +191,6 @@ namespace MyGameDevTools.StateMachine.Editor
                 s_stateAnimates = false;
                 s_hasTaken = false;
                 s_inMoment = false;
-                s_nextIds.Clear();
                 s_shownLooks.Clear();
                 s_fades.Clear();
                 s_decoration.Clear();
@@ -248,7 +245,6 @@ namespace MyGameDevTools.StateMachine.Editor
             s_hasState = false;
             s_stateAnimates = false;
             StopPulse();
-            s_nextIds.Clear();
 
             s_machine = machine;
             s_shownState = machine.ActiveState;
@@ -263,24 +259,21 @@ namespace MyGameDevTools.StateMachine.Editor
             // Only a transition that just happened is news. One taken before the window opened, or before this character
             // was selected, rests with the others.
             Hash128 taken = JustEntered(machine) ? machine.LastTransitionId : default;
-            HashSet<Hash128> next = NextTransitions(asset, machine.ActiveState);
             ReadTransitions(asset);
             foreach (KeyValuePair<Hash128, Look> rest in s_restLooks)
             {
                 if (rest.Key == taken)
                     continue;
-                if (next.Contains(rest.Key))
+                if (rest.Key == s_takenId && IsLit(rest.Key))
                 {
-                    // One of the state's own transitions: as it's authored, a little bolder.
-                    FadeTo(rest.Key, rest.Value.WithWidth(NextWidth), LightSeconds);
-                    s_nextIds.Add(rest.Key);
+                    // The transition taken into the last state turns tomato and trails off behind the new one, even if
+                    // it was already stepping back.
+                    float width = s_shownLooks.TryGetValue(rest.Key, out Look shown) ? shown.Width : TakenWidth;
+                    FadeTo(rest.Key, Past(width), Dimmed, LeaveSeconds);
                 }
                 else
                 {
-                    // The transition taken into the last state trails off behind the new one, even if it was already
-                    // stepping back; the last state's own transitions, which only mattered while it was active, go at once.
-                    float seconds = !IsLit(rest.Key) ? DimSeconds : rest.Key == s_takenId ? LeaveSeconds : 0f;
-                    FadeTo(rest.Key, Dimmed, seconds);
+                    FadeTo(rest.Key, Dimmed, DimSeconds);
                 }
             }
 
@@ -306,17 +299,13 @@ namespace MyGameDevTools.StateMachine.Editor
         static bool JustEntered(IDrivenStateMachine machine) =>
             StateMachineReadout.TicksInState(machine) * Time.fixedDeltaTime < MomentSeconds;
 
-        /// <summary>The moment is over: the transition just taken and the state's own step back with the rest.</summary>
+        /// <summary>The moment is over: the transition just taken steps back with the rest.</summary>
         static void EndMoment()
         {
             Hash128 taken = s_hasTaken ? s_takenId : default;
             StopPulse();
             if (taken.isValid)
                 FadeTo(taken, Dimmed, RestSeconds);
-
-            foreach (Hash128 id in s_nextIds)
-                FadeTo(id, Dimmed, RestSeconds);
-            s_nextIds.Clear();
             s_inMoment = false;
         }
 
@@ -349,6 +338,12 @@ namespace MyGameDevTools.StateMachine.Editor
         {
             if (!s_shownLooks.TryGetValue(id, out Look from) && !s_restLooks.TryGetValue(id, out from))
                 from = to;
+            FadeTo(id, from, to, seconds);
+        }
+
+        /// <summary>Starts <paramref name="id"/> toward <paramref name="to"/>, from <paramref name="from"/>.</summary>
+        static void FadeTo(Hash128 id, Look from, Look to, float seconds)
+        {
             s_fades[id] = new Fade
             {
                 Reference = s_context.GetTransitionReference(id),
@@ -425,14 +420,6 @@ namespace MyGameDevTools.StateMachine.Editor
                 uint period = (uint)Mathf.Max(1, Mathf.RoundToInt(StripeSeconds / Time.fixedDeltaTime));
                 s_decoration.SetHeld(LiveProgress.Phase(ticks, period));
             }
-        }
-
-        /// <summary>The active state's own transitions. Any State's can fire from anywhere, so they don't single it out.</summary>
-        static HashSet<Hash128> NextTransitions(StateMachineAsset asset, int state)
-        {
-            var next = new HashSet<Hash128>();
-            AddRules(asset, asset.StateRules(state), next);
-            return next;
         }
 
         /// <summary>
@@ -515,7 +502,6 @@ namespace MyGameDevTools.StateMachine.Editor
             s_hasTaken = false;
             s_takenId = default;
             s_inMoment = false;
-            s_nextIds.Clear();
             s_exitTicks = null;
             s_restLooks.Clear();
             s_dashedIds.Clear();

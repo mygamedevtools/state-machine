@@ -8,11 +8,12 @@ namespace MyGameDevTools.StateMachine.Editor
     /// <summary>The look of a state machine graph, from the My Gamedev Tools design system.</summary>
     /// <remarks>
     /// <para>
-    /// Entry is amber and Any State teal, each with its own icon. Every other state is a plain card with no color
-    /// strip, so the active state's mark in play mode stands out. Transitions out of Entry and Any State take their
-    /// state's color, the rest are neutral, and Entry's Always fallback is dashed. Each color follows the Editor
-    /// skin: the design system's dark theme on the dark skin, and the deeper variants its guidelines give for light
-    /// backgrounds on the light one. The icons follow it too, through Unity's <c>d_</c> naming.
+    /// Entry is green and Any State blue, each with its own icon, and every other state has a gray strip. Transitions
+    /// out of Entry and Any State take their state's color, the rest are neutral, and Entry's Always fallback is
+    /// dashed. In play mode, live highlighting marks the active state and the transition just taken in amber, and
+    /// what was just left in tomato. Each color follows the Editor skin: the design system's dark theme on the dark
+    /// skin, and tints of the same hues chosen to read on the light skin's gray canvas. The icons follow it too,
+    /// through Unity's <c>d_</c> naming.
     /// </para>
     /// <para>
     /// Colors and dashes are display properties: Graph Toolkit doesn't save them in the graph file, so the package
@@ -45,20 +46,23 @@ namespace MyGameDevTools.StateMachine.Editor
         /// </summary>
         public const string PlainState = "Packages/com.mygamedevtools.state-machine/Editor/Styles/PlainState.uss";
 
-        // Design-system tokens, as (dark skin, light skin).
-        internal static Color EntryColor => Skin(0xF3A712, 0xB87A00);      // amber, amber-deep
-        internal static Color AnyStateColor => Skin(0x29A19C, 0x1F8A85);   // teal, teal-deep
-        internal static Color StateColor => Color.clear;                   // no strip: the card's own background shows
+        // As (dark skin, light skin): the design system's dark tokens, and light tints of the same hues.
+        internal static Color EntryColor => Skin(0x4E9F3D, 0x3F8F33);      // success
+        internal static Color AnyStateColor => Skin(0x4182DA, 0x3478D4);   // info
+        internal static Color StateColor => Skin(0x5F5F69, 0x8E8C86);      // gray strip
         internal static Color TransitionColor => Skin(0xC9C5BA, 0x45433E); // dust, stone
-        internal static Color HighlightColor => Hex(0xE4572E);             // tomato
-        internal static Color TrackColor => Skin(0x5F5F69, 0xA9A7A1);
-        internal static Color DimmedColor => Skin(0x3A3A44, 0x787878);
+
+        // Live highlighting.
+        internal static Color ActiveColor => Skin(0xF3A712, 0xE89A00);     // amber: the active state, the transition just taken
+        internal static Color PastColor => Skin(0xE4572E, 0xDC4A22);       // tomato: what was just left, fading out
+        internal static Color TrackColor => StateColor;                   // the active state's strip, under its progress
+        internal static Color DimmedColor => Skin(0x3A3A44, 0x7A7A7A);     // at rest
 
         // Arrow heads carry a transition's rule count, in white on the dark skin and black on the light one, so their
         // fill takes a deeper shade than the line on the dark skin and a lighter one on the light skin.
-        internal static Color EntryArrowColor => Skin(0xB87A00, 0xF3A712);    // amber-deep, amber
-        internal static Color AnyStateArrowColor => Skin(0x1F8A85, 0x29A19C); // teal-deep, teal
-        internal static Color TransitionArrowColor => Skin(0x7D7A72, 0xC9C5BA); // -, dust
+        internal static Color EntryArrowColor => Skin(0x408232, 0xA9D49A);
+        internal static Color AnyStateArrowColor => Skin(0x3875C8, 0xA9C6EE);
+        internal static Color TransitionArrowColor => Skin(0x7D7A72, 0xC9C5BA);
 
         /// <summary>Graph Toolkit's width for a transition's line, which a transition shows until something sets another.</summary>
         internal const float TransitionWidth = 2f;

@@ -7,9 +7,10 @@ using UnityEngine.UIElements.Experimental;
 namespace MyGameDevTools.StateMachine.Editor
 {
     /// <summary>
-    /// Live highlighting's mark on the active state: an outline in the highlight color, and a grey track in place of
-    /// the state's color strip. On the track, a state with an exit on time shows its progress as a highlight bar, and
-    /// a held state, one with nothing to count down to, shows highlight stripes that scroll forward.
+    /// Live highlighting's mark on the active state: an outline in the active color, and a track in place of the
+    /// state's color strip. On the track, a state with an exit on time shows its progress as a highlight bar, and
+    /// a held state, one with nothing to count down to, shows stripes that scroll forward. When the state is left, its
+    /// outline turns the past color and fades out.
     /// </summary>
     /// <remarks>
     /// Graph Toolkit's visualization API can animate a state and fill its strip, but not recolor it or outline it,
@@ -136,6 +137,8 @@ namespace MyGameDevTools.StateMachine.Editor
                 return;
             }
 
+            // What was just left turns tomato as it fades.
+            SetOutlineColor(_outline, StateMachineStyle.PastColor);
             FadeOut(_outline);
             if (_stripes != null)
                 _stripes.generateVisualContent -= DrawStripes;
@@ -168,6 +171,12 @@ namespace MyGameDevTools.StateMachine.Editor
                 .Ease(Easing.InOutSine);
         }
 
+        static void SetOutlineColor(VisualElement outline, Color color)
+        {
+            outline.style.borderTopColor = outline.style.borderBottomColor = color;
+            outline.style.borderLeftColor = outline.style.borderRightColor = color;
+        }
+
         static int Milliseconds(float seconds) => Mathf.RoundToInt(seconds * 1000f);
 
         void Attach(VisualElement view)
@@ -179,7 +188,7 @@ namespace MyGameDevTools.StateMachine.Editor
             _track.style.overflow = Overflow.Hidden;
 
             _fill = Overlay("my-state-machine__active-progress");
-            _fill.style.backgroundColor = StateMachineStyle.HighlightColor;
+            _fill.style.backgroundColor = StateMachineStyle.ActiveColor;
             _fill.style.width = Length.Percent(_progress * 100f);
             _track.Add(_fill);
 
@@ -194,8 +203,7 @@ namespace MyGameDevTools.StateMachine.Editor
             _outline.style.left = _outline.style.top = _outline.style.right = _outline.style.bottom = 0;
             _outline.style.borderTopWidth = _outline.style.borderBottomWidth = OutlineWidth;
             _outline.style.borderLeftWidth = _outline.style.borderRightWidth = OutlineWidth;
-            _outline.style.borderTopColor = _outline.style.borderBottomColor = StateMachineStyle.HighlightColor;
-            _outline.style.borderLeftColor = _outline.style.borderRightColor = StateMachineStyle.HighlightColor;
+            SetOutlineColor(_outline, StateMachineStyle.ActiveColor);
 
             // The track goes in the view's content container, next to the strip it covers, which clips it to the card's
             // rounded corners. The outline goes on the view itself, after the content container: the container has a
@@ -204,6 +212,9 @@ namespace MyGameDevTools.StateMachine.Editor
             view.hierarchy.Add(_outline);
             FadeIn(_track);
             FadeIn(_outline);
+
+            // A state that just became active, or a window that just opened on one: bring it into view.
+            CanvasFollow.Reveal(view);
         }
 
         /// <summary>Matches the track to the strip's height and both to the view's corners, which only layout knows.</summary>
@@ -264,7 +275,7 @@ namespace MyGameDevTools.StateMachine.Editor
             float width = StripeWidth * height;
             float period = width + StripeGap * height;
             Painter2D painter = context.painter2D;
-            painter.fillColor = StateMachineStyle.HighlightColor;
+            painter.fillColor = StateMachineStyle.ActiveColor;
 
             // Each stripe leans forward by one track height; start far enough left that the first one covers the edge.
             for (float x = -height - period + stripePhase * period; x < area.width; x += period)

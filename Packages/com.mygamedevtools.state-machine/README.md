@@ -291,6 +291,50 @@ context, not in the graph:
 The graph stays the shared behaviour; the context is the character. That's rule 1 of the contract, applied to a
 whole cast.
 
+## Driving an Animator
+
+The graph decides what a character is doing; its Animator controller decides how that looks, with the states,
+transitions and blend trees it already has. States tell the Animator through parameters, and nothing reads the
+Animator back, so the simulation never depends on it:
+
+- **What the graph decided, in `OnEnter` and `OnExit`.** Set the parameters that mirror the state when it's entered,
+  and clear them when it's left: a `Grounded` bool, a `ComboStep` int.
+- **Continuous values, in `OnFrame`.** Feed blend trees every frame: a `Speed` from the move input, a
+  `VerticalSpeed` from the body.
+
+```csharp
+public sealed class Airborne : RuntimeState<CharacterContext>
+{
+    public override void OnEnter(CharacterContext c, in StateInfo info) => c.Animator.SetBool(Grounded, false);
+    public override void OnExit(CharacterContext c, in StateInfo info) => c.Animator.SetBool(Grounded, true);
+}
+
+public sealed class Locomotion : RuntimeState<CharacterContext>
+{
+    public override void OnFrame(CharacterContext c, in StateInfo info) =>
+        c.Animator.SetFloat(Speed, c.Input.Move.magnitude * RunSpeed, 0.08f, Time.deltaTime);
+}
+```
+
+A few things keep the two in step:
+
+- **Prefer mirrored bools and ints to triggers.** Several ticks can run between two Animator updates, so a state can
+  be entered and left before the Animator looks: a bool set and cleared in between is never seen, which is fine,
+  but a trigger stays set and fires after the fact. Reset a trigger in `OnExit`.
+- **The Animator must allow what the graph allows, when it allows it.** If the graph lets a character attack the
+  tick it lands, the controller's landing state needs a transition to the attack. And the graph never waits for a
+  blend to finish, so set the blends' interruption source to Next State: then the next state's transitions can cut
+  them short. Otherwise the Animator finishes a blend first, by which time the graph may be two states further on,
+  somewhere the Animator has no transition to, and an attack plays out on an idle pose.
+- **Gameplay timing stays in the graph.** Windows and exits are Ticks In State; an Animator exit time only shapes
+  the visuals, and never ends a state.
+- **Read what the simulation read.** `OnFrame` reads the same intent `OnTick` used, from the context, rather than the
+  device, so the visual follows the tick's input. Input-driven values are intent, not motion: pushing against a wall
+  shows running in place, which most games accept. Use the body's measured velocity where you want motion.
+
+Ellen's states in the sample work this way. Her controller lands on its own, restarts the hit reaction on its `Hit`
+trigger, and follows `ComboStep` through the combo.
+
 ## The driver and the clock
 
 `StateMachineDriver` installs itself into the player loop, so there's no component to add and no script
@@ -351,14 +395,17 @@ asset never runs stale code. That includes moving a runtime class to another ass
 ## Live highlighting
 
 In play mode, select a GameObject with a `StateMachineHost` and double-click the graph in its State Machine field.
-The active state is outlined, and its color strip becomes a progress bar: the progress the state reports through
-`Progress`, or else its shortest exit on time alone, such as `Ticks In State ≥ 20`. A held state, one with
+The active state is outlined in amber, and its gray strip becomes a progress bar: the progress the state reports
+through `Progress`, or else its shortest exit on time alone, such as `Ticks In State ≥ 20`. A held state, one with
 neither, which stays until something happens, shows scrolling stripes instead. Every transition steps back, except
-for a moment after a state is entered: the transition just taken is drawn bold with a pulse running along it, and
-the new state's own transitions stand out, before they fade back with the rest.
+for a moment after a state is entered, when the transition just taken is drawn bold in amber with a pulse running
+along it. The state just left and the transition taken into it turn tomato and fade out over a second.
+
+When a state becomes active out of view, the canvas pans to center it, at the same zoom, like the Animator window.
+It only moves when the active state changes, so you can pan around freely while a state is held.
 
 It follows one machine at a time, only reads the runner, and does nothing while the window is closed. Turn it off
-and on from the canvas menu.
+and on from the canvas menu, and the following too.
 
 The Blackboard in the graph window only shows each variable's default; Graph Toolkit has no way to show a running
 machine's values. Those are on the host instead: in play mode, every `StateMachineHost` inspector has an **Info**
@@ -389,15 +436,17 @@ Ellen's graph shows most of the package in one place:
 - **Combo 1** to **Combo 4** are one runtime state, `MeleeAttack`, used four times with different options. Each
   chain is *Attack Pressed* AND *Ticks In State ≥ open* AND *Ticks In State < exit*, and each exit is
   *Ticks In State ≥ exit*: the 3D Game Kit Animator's state-time windows and exit times, in fixed steps.
-- **Airborne → Landing** waits for the `IsGrounded` Blackboard variable, and **Landing** leaves after 20 ticks or
-  as soon as `HasMoveInput` is true: two rules on one transition.
+- **Airborne → Locomotion** waits for the `IsGrounded` Blackboard variable, so she can act the moment she lands.
+  The landing itself is her Animator controller's: it plays out standing still and gives way when she moves.
 - **Any State → Death** when `Health ≤ 0`, and a second **Any State (Re-entry)** → **Hurt** on *Was Hit*
   AND `Health > 0`, with Can Transition To Self on, so every hit restarts the stagger.
+- **Hurt → Locomotion** after 22 ticks, or as soon as `HasMoveInput` is true once the 10-tick knockback is over:
+  two rules on one transition.
 
 Everything that moves Ellen happens in `OnTick`, from her input surface, in fixed steps. The keyboard writer only
-writes intents, and the Animator only presents: `OnFrame` blends the visual between steps and plays the active
-state's clip. The clips' root motion is flattened, and each attack's lunge is simulated instead, so a player and a
-replay travel the same distance.
+writes intents. Her Animator controller keeps its own states and transitions, and her states drive it through
+parameters, as in [Driving an Animator](#driving-an-animator). The clips' root motion is flattened, and each attack's
+lunge is simulated instead, so a player and a replay travel the same distance.
 
 The **breakable boxes** run a second graph type, `BoxGraph`, so one scene shows two machines with different
 contexts side by side. Every box shares the compiled `Box` graph, each with its own runner:
