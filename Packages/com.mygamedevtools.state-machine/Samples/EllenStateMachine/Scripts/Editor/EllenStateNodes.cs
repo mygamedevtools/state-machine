@@ -7,7 +7,7 @@ namespace MyGameDevTools.StateMachine.Samples.Editor
     // Graph Toolkit states, written the toolkit's way: options in OnDefineOptions, and Build() turns them into the
     // runtime state the compiled asset stores. Each option name is a const shared by both.
 
-    [Serializable, UseWithStateMachine(typeof(EllenGraph)), State("Ellen", null, "Locomotion")]
+    [Serializable, UseWithStateMachine(typeof(EllenGraph)), State("Ellen", null, "Locomotion", StateMachineStyle.PlainState)]
     public sealed class LocomotionNode : State, IStateBuilder<EllenContext>
     {
         public const string AnimatorStateOption = "Animator State";
@@ -22,7 +22,7 @@ namespace MyGameDevTools.StateMachine.Samples.Editor
         public RuntimeState<EllenContext> Build() => new Locomotion(this.Option<string>(AnimatorStateOption), this.Option<float>(SpeedOption));
     }
 
-    [Serializable, UseWithStateMachine(typeof(EllenGraph)), State("Ellen", null, "Airborne")]
+    [Serializable, UseWithStateMachine(typeof(EllenGraph)), State("Ellen", null, "Airborne", StateMachineStyle.PlainState)]
     public sealed class AirborneNode : State, IStateBuilder<EllenContext>
     {
         public const string AnimatorStateOption = "Animator State";
@@ -40,7 +40,7 @@ namespace MyGameDevTools.StateMachine.Samples.Editor
             new Airborne(this.Option<string>(AnimatorStateOption), this.Option<float>(LaunchSpeedOption), this.Option<float>(AirSpeedOption));
     }
 
-    [Serializable, UseWithStateMachine(typeof(EllenGraph)), State("Ellen", null, "Landing")]
+    [Serializable, UseWithStateMachine(typeof(EllenGraph)), State("Ellen", null, "Landing", StateMachineStyle.PlainState)]
     public sealed class LandingNode : State, IStateBuilder<EllenContext>
     {
         public const string AnimatorStateOption = "Animator State";
@@ -51,7 +51,7 @@ namespace MyGameDevTools.StateMachine.Samples.Editor
         public RuntimeState<EllenContext> Build() => new Landing(this.Option<string>(AnimatorStateOption));
     }
 
-    [Serializable, UseWithStateMachine(typeof(EllenGraph)), State("Ellen", null, "Melee Attack")]
+    [Serializable, UseWithStateMachine(typeof(EllenGraph)), State("Ellen", null, "Melee Attack", StateMachineStyle.PlainState)]
     public sealed class MeleeAttackNode : State, IStateBuilder<EllenContext>
     {
         public const string AnimatorStateOption = "Animator State";
@@ -78,7 +78,7 @@ namespace MyGameDevTools.StateMachine.Samples.Editor
             this.Option<int>(HitFromOption), this.Option<int>(HitUntilOption), this.Option<float>(ReachOption), this.Option<int>(DamageOption));
     }
 
-    [Serializable, UseWithStateMachine(typeof(EllenGraph)), State("Ellen", null, "Hurt")]
+    [Serializable, UseWithStateMachine(typeof(EllenGraph)), State("Ellen", null, "Hurt", StateMachineStyle.PlainState)]
     public sealed class HurtNode : State, IStateBuilder<EllenContext>
     {
         public const string AnimatorStateOption = "Animator State";
@@ -99,7 +99,7 @@ namespace MyGameDevTools.StateMachine.Samples.Editor
             this.Option<int>(KnockbackTicksOption), this.Option<float>(KnockbackSpeedOption));
     }
 
-    [Serializable, UseWithStateMachine(typeof(EllenGraph)), State("Ellen", null, "Death")]
+    [Serializable, UseWithStateMachine(typeof(EllenGraph)), State("Ellen", null, "Death", StateMachineStyle.PlainState)]
     public sealed class DeathNode : State, IStateBuilder<EllenContext>
     {
         public const string AnimatorStateOption = "Animator State";
@@ -110,7 +110,7 @@ namespace MyGameDevTools.StateMachine.Samples.Editor
         public RuntimeState<EllenContext> Build() => new Death(this.Option<string>(AnimatorStateOption));
     }
 
-    [Serializable, UseWithStateMachine(typeof(EllenGraph)), State("Ellen", null, "Respawn")]
+    [Serializable, UseWithStateMachine(typeof(EllenGraph)), State("Ellen", null, "Respawn", StateMachineStyle.PlainState)]
     public sealed class RespawnNode : State, IStateBuilder<EllenContext>
     {
         public const string AnimatorStateOption = "Animator State";

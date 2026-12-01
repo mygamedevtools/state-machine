@@ -11,9 +11,10 @@ namespace MyGameDevTools.StateMachine
     /// </para>
     /// <para>
     /// Each <see cref="Tick"/> first picks at most one transition, then runs the active state's
-    /// <see cref="RuntimeState{TContext}.OnTick"/>. Transitions are checked in this order: Any State's conditional
-    /// rules, then the active state's conditional rules, then the active state's fallback. A state always gets one
-    /// <c>OnTick</c> before it can be left, so no state is ever entered and exited without running.
+    /// <see cref="RuntimeState{TContext}.OnTick"/>. Transitions are checked in this order: Any State's rules, then
+    /// the active state's rules. A state always gets one <c>OnTick</c> before it can be left, so no state is ever
+    /// entered and exited without running. Entry's fallback, its Always rule, is only ever taken at
+    /// <see cref="Start"/>.
     /// </para>
     /// </remarks>
     public sealed class RuntimeStateMachine<TContext> : IDrivenStateMachine where TContext : class
@@ -275,6 +276,10 @@ namespace MyGameDevTools.StateMachine
                     return Compare(((long)info.TicksInState).CompareTo(operand), ticks.Comparison);
                 }
 
+                case ConditionNodeKind.WhenDone:
+                    // Entry's rules run before any state is active: there's nothing to be done yet.
+                    return _active != StateInfo.None && typed.States[_active].IsDone(_context, info);
+
                 case ConditionNodeKind.And:
                 {
                     if (n.Count == 0)
@@ -359,7 +364,7 @@ namespace MyGameDevTools.StateMachine
                 return;
             }
 
-            if (n.Kind == ConditionNodeKind.Value || n.Kind == ConditionNodeKind.TicksInState)
+            if (n.Kind == ConditionNodeKind.Value || n.Kind == ConditionNodeKind.TicksInState || n.Kind == ConditionNodeKind.WhenDone)
                 return; // a plain read has nothing to consume
 
             int[] children = _asset.Children;

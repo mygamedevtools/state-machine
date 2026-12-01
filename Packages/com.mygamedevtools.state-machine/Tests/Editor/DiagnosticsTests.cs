@@ -74,33 +74,31 @@ namespace MyGameDevTools.StateMachine.Tests
         }
 
         [Test]
-        public void AFallback_NeverOverlaps()
+        public void EntrysFallback_NeverOverlaps()
         {
-            int skill = _builder.AddState("Skill", new RecordingState("Skill"));
-            int dash = _builder.AddState("Dash", new RecordingState("Dash"));
-            int stomp = _builder.AddState("Stomp", new RecordingState("Stomp"));
-            _builder.SetFallback(StateMachineAssetBuilder.Entry, skill);
-            _builder.AddRule(skill, dash, _builder.And(_builder.Condition(new FlagCondition("dash"))));
-            _builder.SetFallback(skill, stomp);
-            _context.Flags.Add("dash");
+            int idle = _builder.AddState("Idle", new RecordingState("Idle"));
+            int dead = _builder.AddState("Dead", new RecordingState("Dead"));
+            _builder.AddRule(StateMachineAssetBuilder.Entry, dead, _builder.And(_builder.Condition(new FlagCondition("dead"))));
+            _builder.SetFallback(StateMachineAssetBuilder.Entry, idle);
+            _context.Flags.Add("dead");
+
             RuntimeStateMachine<RecordingContext> machine = Run();
 
-            machine.Tick(1);
-
+            Assert.AreEqual(dead, machine.ActiveState);
             LogAssert.NoUnexpectedReceived();
         }
 
         [Test]
-        public void TheLastTransitionTaken_IsRecorded_ForRulesAndFallbacks()
+        public void TheLastTransitionTaken_IsRecorded_ForRulesAndEntrysFallback()
         {
             var entryFallback = new Hash128(1, 0, 0, 0);
             var leaveRule = new Hash128(2, 0, 0, 0);
-            var backFallback = new Hash128(3, 0, 0, 0);
+            var backRule = new Hash128(3, 0, 0, 0);
             int idle = _builder.AddState("Idle", new RecordingState("Idle"));
             int moving = _builder.AddState("Moving", new RecordingState("Moving"));
             _builder.SetFallback(StateMachineAssetBuilder.Entry, idle, entryFallback);
             _builder.AddRule(idle, moving, _builder.And(_builder.Condition(new FlagCondition("go"))), transitionId: leaveRule);
-            _builder.SetFallback(moving, idle, backFallback);
+            _builder.AddRule(moving, idle, _builder.And(_builder.Condition(new FlagCondition("stop"))), transitionId: backRule);
             _asset = _builder.Build("Transition Ids");
             var machine = new RuntimeStateMachine<RecordingContext>(_asset, _context);
 
@@ -113,8 +111,9 @@ namespace MyGameDevTools.StateMachine.Tests
             Assert.AreEqual(leaveRule, machine.LastTransitionId);
 
             _context.Flags.Clear();
+            _context.Flags.Add("stop");
             machine.Tick(2);
-            Assert.AreEqual(backFallback, machine.LastTransitionId);
+            Assert.AreEqual(backRule, machine.LastTransitionId);
         }
     }
 }

@@ -11,6 +11,7 @@ namespace MyGameDevTools.StateMachine.Editor
     /// </remarks>
     [Serializable]
     [UseWithStateMachine(typeof(StateMachineGraph))]
+    [State("", StateMachineStyle.AnyStateIcon, "Any State")]
     public sealed class AnyState : State
     {
         public const string CanTransitionToSelfOption = "Can Transition To Self";
