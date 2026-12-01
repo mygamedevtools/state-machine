@@ -5,9 +5,9 @@ description: Learn with the Ellen State Machine sample.
 
 # Ellen State Machine
 
-This sample is the 3D Game Kit's Ellen, rebuilt around a graph: locomotion, a jump and landing, a four-hit combo with Ticks In State windows, hits and death through Any State, and respawn. Breakable boxes run a second graph type beside her, so one scene shows two machines with different contexts.
+This sample is the 3D Game Kit's Ellen, rebuilt around a graph: locomotion, a jump, a four-hit combo with Ticks In State windows, hits and death through Any State, and respawn. Breakable boxes run a second graph type beside her, so one scene shows two machines with different contexts.
 
-Everything that moves Ellen happens in `OnTick`, from her input surface, in fixed steps. The keyboard writer only writes intents, and the Animator only presents.
+Everything that moves Ellen happens in `OnTick`, from her input surface, in fixed steps. The keyboard writer only writes intents, and her Animator controller keeps its own states and transitions, driven by parameters her states set.
 
 ## Installation
 
@@ -38,7 +38,7 @@ Open `Scenes/EllenStateMachine` and enter play mode.
 | <kbd>J</kbd> or left click | Attack. Press again in the window for the next hit. |
 | <kbd>H</kbd> | Take a hit |
 
-Select Ellen and double-click the graph in the **State Machine** component to watch the graph follow her: the active state animates, and the transition she took last turns green. See [Debugging in Play Mode](../advanced-usage/debugging.md).
+Select Ellen and double-click the graph in the **State Machine** component to watch the graph follow her: the active state is outlined in amber with its progress on its strip, the transition she just took pulses in amber, and where she just was fades out in tomato. See [Debugging in Play Mode](../advanced-usage/debugging.md).
 
 Hit a box three times to break it; it grows back five seconds later.
 
@@ -50,19 +50,18 @@ Ellen's graph shows most of the package in one place. It's drawn here in three p
 
 ### Moving and jumping
 
-**Entry** starts her in **Locomotion**, with an **Always** transition. **Airborne → Landing** waits for the `IsGrounded` Blackboard variable, and **Landing** leaves after 20 ticks or as soon as `HasMoveInput` is true: two rules on one transition.
+**Entry** starts her in **Locomotion**, with an **Always** transition. **Airborne → Locomotion** waits for the `IsGrounded` Blackboard variable, so she can act the moment she lands. The landing itself is her Animator controller's to show: see [Her Animator](#her-animator).
 
 ```mermaid
 flowchart LR
     E([Entry]) -->|Always| L[Locomotion]
     L -->|Jump Pressed| A[Airborne]
-    A -->|IsGrounded| G[Landing]
-    G -->|"Ticks In State ≥ 20<br/>or HasMoveInput"| L
+    A -->|IsGrounded| L
 ```
 
 ### The combo
 
-**Combo 1** to **Combo 4** are one runtime state, `MeleeAttack`, used four times with different options. Each chain is *Attack Pressed* AND *Ticks In State ≥ open* AND *Ticks In State < exit*, and each exit is *Ticks In State ≥ exit*: the 3D Game Kit Animator's state-time windows and exit times, in fixed steps.
+**Combo 1** to **Combo 4** are one runtime state, `MeleeAttack`, used four times with different options: a combo step, a lunge, a hit window and a damage. Each chain is *Attack Pressed* AND *Ticks In State ≥ open* AND *Ticks In State < exit*, and each exit is *Ticks In State ≥ exit*: the 3D Game Kit Animator's state-time windows and exit times, in fixed steps.
 
 ```mermaid
 flowchart TD
@@ -75,7 +74,9 @@ flowchart TD
 
 ### Hits and death
 
-**Any State → Death** when `Health ≤ 0`, and a second **Any State (Re-entry)** → **Hurt** on *Was Hit* AND `Health > 0`, with Can Transition To Self on, so every hit restarts the stagger. Both lead back to **Locomotion** after a number of ticks, Death through **Respawn**.
+**Any State → Death** when `Health ≤ 0`, and a second **Any State (Re-entry)** → **Hurt** on *Was Hit* AND `Health > 0`, with Can Transition To Self on, so every hit restarts the stagger. Death leads back to **Locomotion** through **Respawn**, after a number of ticks.
+
+**Hurt** leaves after 22 ticks, or as soon as `HasMoveInput` is true once the 10-tick knockback is over: two rules on one transition, so moving cuts the rest of the stagger short.
 
 ```mermaid
 flowchart LR
@@ -83,7 +84,7 @@ flowchart LR
     D -->|Ticks In State| R[Respawn]
     R -->|Ticks In State| L[Locomotion]
     AR(["Any State (Re-entry)"]) -->|"Was Hit AND<br/>Health > 0"| H[Hurt]
-    H -->|Ticks In State| L
+    H -->|"Ticks In State ≥ 22<br/>or HasMoveInput AND Ticks In State ≥ 10"| L
 ```
 
 ### The input surface
@@ -121,7 +122,16 @@ public sealed class EllenValues : ContextValues<EllenContext>
 
 ### Simulation and presentation
 
-`OnTick` simulates and `OnFrame` presents. `OnFrame` blends the visual between steps and plays the active state's clip. The clips' root motion is flattened, and each attack's lunge is simulated instead, so a player and a replay travel the same distance.
+`OnTick` simulates and `OnFrame` presents. `OnFrame` blends the visual between steps and feeds the Animator its continuous parameters. The clips' root motion is flattened, and each attack's lunge is simulated instead, so a player and a replay travel the same distance.
+
+### Her Animator
+
+Ellen's Animator controller is an ordinary one, with its own states and transitions, as any character's would be. Her states drive it through parameters, and nothing reads it back:
+
+* **On enter and exit:** Airborne sets `Grounded`, each combo hit sets `ComboStep`, Hurt sets `Hurt` and fires a `Hit` trigger it resets on exit, and Death sets `Dead`.
+* **Every frame:** `Speed` from the move input, and `VerticalSpeed` from the body.
+
+The controller lands on its own: Airborne → Landing on `Grounded`, then Landing settles into Locomotion, or gives way at once when she moves, jumps or attacks. It follows `ComboStep` through the combo, and every transition's interruption source is Next State, so the Animator never falls behind the graph. See [Driving an Animator](../advanced-usage/driving-an-animator.md).
 
 ## The breakable boxes
 
@@ -154,7 +164,7 @@ public sealed class EllenGraph : StateMachineGraph<EllenContext>
     // ...
 }
 
-[Serializable, UseWithStateMachine(typeof(EllenGraph)), State("Ellen", null, "Melee Attack")]
+[Serializable, UseWithStateMachine(typeof(EllenGraph)), State("Ellen", null, "Melee Attack", StateMachineStyle.PlainState)]
 public sealed class MeleeAttackNode : State, IStateBuilder<EllenContext> { /* ... */ }
 ```
 

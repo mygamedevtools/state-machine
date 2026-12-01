@@ -39,10 +39,10 @@
     "message": "O jogo: Ellen em Combo 2, sete ticks depois de entrar."
   },
   "homepage.editor.graph.alt": {
-    "message": "O grafo da Ellen na janela do Graph Toolkit, com Combo 2 ativo e a transição de Combo 1 para Combo 2 desenhada em verde."
+    "message": "O grafo da Ellen na janela do Graph Toolkit: Combo 2 está ativo, contornado em âmbar com a transição vinda de Combo 1, enquanto Combo 1 e a transição que levou a ele somem em vermelho-tomate."
   },
   "homepage.editor.graph.caption": {
-    "message": "O grafo dela: Combo 2 ativo, e Combo 1 → Combo 2 em verde."
+    "message": "O grafo dela: Combo 2 ativo em âmbar, e Combo 1 sumindo em vermelho-tomate."
   },
   "homepage.editor.lead": {
     "message": "O exemplo da Ellen, pausado no meio do combo. No modo de jogo, o grafo do objeto selecionado mostra o estado ativo e a última transição tomada."
@@ -75,7 +75,7 @@
     "message": "fixed-input, se você quiser"
   },
   "homepage.feature.live.text": {
-    "message": "No modo de jogo, o grafo do objeto selecionado mostra o estado ativo e a última transição tomada."
+    "message": "No modo de jogo, o grafo do objeto selecionado marca o estado ativo e o progresso dele, a transição recém-tomada e por onde acabou de passar, e o acompanha pelo canvas."
   },
   "homepage.feature.live.title": {
     "message": "Destaque ao vivo"

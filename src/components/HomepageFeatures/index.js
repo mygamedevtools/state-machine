@@ -27,7 +27,7 @@ const features = [
   },
   {
     title: <Translate id="homepage.feature.live.title">Live highlighting</Translate>,
-    description: <Translate id="homepage.feature.live.text">In play mode, the selected object's graph shows its active state and the transition it took last.</Translate>,
+    description: <Translate id="homepage.feature.live.text">In play mode, the selected object's graph marks its active state and its progress, the transition just taken and where it just was, and follows it across the canvas.</Translate>,
     icon: FaEye,
   },
   {

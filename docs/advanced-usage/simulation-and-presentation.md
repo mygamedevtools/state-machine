@@ -43,7 +43,7 @@ It's called only while the machine is running, and for the active state only.
 
 ## What belongs in OnFrame
 
-* **Playing the state's animation.** The sample's states all share one `OnFrame` that plays their Animator state, and restart it when the state is re-entered.
+* **Feeding the Animator.** Continuous parameters, like a locomotion blend tree's speed, every frame. What the graph decided, like "grounded" or "which combo hit", goes in `OnEnter` and `OnExit`: see [Driving an Animator](./driving-an-animator.md).
 * **Smoothing the visual between steps.** The simulated body moves once per step; a visual child is drawn between the last two positions.
 * **Effects that follow the state.** The sample's boxes shake while **Struck** and scatter debris while **Broken**, driven by `info.TicksInState`.
 * **UI** that shows the state, a cooldown or a charge.
@@ -54,29 +54,34 @@ What doesn't: anything a condition reads, anything physics needs, anything that 
 
 ## An example
 
-From the sample, simplified. Every Ellen state plays its Animator state in `OnFrame`:
+From the sample, simplified. Every Ellen state presents in `OnFrame`, and Locomotion tells the Animator how fast she means to run:
 
 ```cs
 [Serializable]
 public abstract class EllenState : RuntimeState<EllenContext>
 {
-    [SerializeField] string _animatorState;
+    public override void OnFrame(EllenContext c, in StateInfo info) => c.Presenter.Present(info, AnimatorSpeed(c));
 
-    protected EllenState(string animatorState) => _animatorState = animatorState;
+    protected virtual float AnimatorSpeed(EllenContext c) => 0f;
+}
 
-    public override void OnFrame(EllenContext c, in StateInfo info) => c.Presenter.Present(_animatorState, info);
+public sealed class Locomotion : EllenState
+{
+    // ...
+    protected override float AnimatorSpeed(EllenContext c) => c.MoveDirection.magnitude * _speed;
 }
 ```
 
-The presenter lives on the context, because it remembers things per character: the last two positions, and the clip it is showing. It blends the visual between the body's last two steps:
+The presenter lives on the context, because it remembers things per character: the last two positions. It blends the visual between the body's last two steps, and feeds the Animator its continuous parameters:
 
 ```cs
-public void Present(string animatorState, in StateInfo info)
+public void Present(in StateInfo info, float speed)
 {
     if (info.Tick != _lastTick)                 // a new step has landed
     {
         _from = _to;
         _to = _body.position;
+        _velocity = (_to - _from) / Time.fixedDeltaTime;
         _stepStartedAt = Time.time;
         _lastTick = info.Tick;
     }
@@ -84,20 +89,15 @@ public void Present(string animatorState, in StateInfo info)
     float alpha = Mathf.Clamp01((Time.time - _stepStartedAt) / Time.fixedDeltaTime);
     _visual.position = Vector3.Lerp(_from, _to, alpha);
 
-    // A new entry, including re-entering the same state, restarts its clip.
-    if (animatorState != _shownState || info.EnteredTick != _shownEnteredTick)
-    {
-        _animator.CrossFadeInFixedTime(animatorState, 0.08f);
-        _shownState = animatorState;
-        _shownEnteredTick = info.EnteredTick;
-    }
+    _animator.SetFloat(Speed, speed, 0.08f, Time.deltaTime);
+    _animator.SetFloat(VerticalSpeed, _velocity.y);
 }
 ```
 
 `OnTick` moves the body; `OnFrame` only reads it. The visual is drawn up to one step behind the simulation, which is the price of smooth motion from a fixed-rate body, and the clips carry no root motion, so the Animator never moves the body either.
 
 :::tip
-Per-character presentation state, like the last positions or the clip being shown, goes on the context, the same as simulation state. Runtime states are shared by every character running the graph ([rule 1](./the-contract.md#1-runtime-states-and-conditions-hold-configuration-only)).
+Per-character presentation state, like the last positions, goes on the context, the same as simulation state. Runtime states are shared by every character running the graph ([rule 1](./the-contract.md#1-runtime-states-and-conditions-hold-configuration-only)).
 :::
 
 ## When time stops

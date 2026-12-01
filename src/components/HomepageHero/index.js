@@ -10,7 +10,6 @@ const NODES = [
   { id: "entry", label: "Entry", x: 16, y: 128, w: 72, h: 34, kind: "entry" },
   { id: "loco", label: "Locomotion", x: 140, y: 125, w: 124, h: 40 },
   { id: "air", label: "Airborne", x: 140, y: 18, w: 124, h: 40 },
-  { id: "land", label: "Landing", x: 330, y: 18, w: 100, h: 40 },
   { id: "c1", label: "Combo 1", x: 330, y: 125, w: 100, h: 40 },
   { id: "c2", label: "Combo 2", x: 490, y: 125, w: 100, h: 40 },
   { id: "c3", label: "Combo 3", x: 650, y: 125, w: 100, h: 40 },
@@ -20,9 +19,9 @@ const NODES = [
 
 const EDGES = [
   { id: "entry-loco", from: "entry", to: "loco", label: "Always", labelDy: -16 },
-  { id: "loco-air", from: "loco", to: "air", label: "Jump Pressed" },
-  { id: "air-land", from: "air", to: "land", label: "IsGrounded", labelDy: -16 },
-  { id: "land-loco", from: "land", to: "loco", label: "HasMoveInput" },
+  // Both ways between Locomotion and Airborne: each bends to its own left, so the two don't overlap.
+  { id: "loco-air", from: "loco", to: "air", label: "Jump Pressed", bend: 22 },
+  { id: "air-loco", from: "air", to: "loco", label: "IsGrounded", bend: 22 },
   { id: "loco-c1", from: "loco", to: "c1", label: "Attack Pressed", labelDy: -32 },
   { id: "c1-c2", from: "c1", to: "c2", label: "Attack · Ticks ≥ 8", labelDy: -32 },
   { id: "c2-c3", from: "c2", to: "c3", label: "Attack · Ticks ≥ 8", labelDy: -32 },
@@ -33,7 +32,7 @@ const EDGES = [
 
 /**
  * The script the readout loops over: an attack, a combo that chains inside its window, the combo
- * timing out, a hit interrupting through Any State, then a jump and a landing.
+ * timing out, a hit interrupting through Any State, then a jump.
  */
 const CYCLE = 64;
 const TRANSITIONS = [
@@ -44,8 +43,7 @@ const TRANSITIONS = [
   { at: 40, edge: "any-hurt", from: "Any State", to: "hurt", rule: "Was Hit AND Health > 0" },
   { at: 46, edge: "hurt-loco", from: "Hurt", to: "loco", rule: "Ticks In State ≥ 6" },
   { at: 50, edge: "loco-air", from: "Locomotion", to: "air", rule: "Jump Pressed" },
-  { at: 57, edge: "air-land", from: "Airborne", to: "land", rule: "IsGrounded = true" },
-  { at: 61, edge: "land-loco", from: "Landing", to: "loco", rule: "HasMoveInput = true" },
+  { at: 57, edge: "air-loco", from: "Airborne", to: "loco", rule: "IsGrounded = true" },
 ];
 
 const stepAt = buildTimeline(TRANSITIONS, CYCLE);
@@ -111,7 +109,7 @@ export default function Hero() {
             ticks={step.ticksInState}
             last={step.last.edge}
             labels="last"
-            title="A character's state machine graph, running: the active state is highlighted, and the transition it took last is drawn in green."
+            title="A character's state machine graph, running: the active state and the transition it took last are drawn in amber."
           />
           <div className={styles.status} aria-hidden="true">
             <span className={styles.statusTaken}>

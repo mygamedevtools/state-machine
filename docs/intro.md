@@ -8,9 +8,9 @@ sidebar_position: 1
 
 A state simulates in `OnTick`, once per fixed step, and presents in `OnFrame`, once per rendered frame: the game plays the same at any frame rate, and still looks smooth at every one of them.
 
-At most one transition fires per step, Any State interrupts come first, and an `Always` fallback is checked last whatever order it was drawn in. None of that depends on script execution order or frame rate.
+At most one transition fires per step, Any State interrupts come first, and a state can leave when it says it's done. Entry's `Always` fallback is checked last, whatever order it was drawn in. None of that depends on script execution order or frame rate.
 
-Graph Toolkit owns authoring. Designers see the toolkit's own states, conditions and Blackboard; this package adds only what the toolkit leaves out: a runtime, an importer, **Entry** and **Any State**, the **Always** fallback, and the rules for which transition fires.
+Graph Toolkit owns authoring. Designers see the toolkit's own states, conditions and Blackboard; this package adds only what the toolkit leaves out: a runtime, an importer, **Entry** and **Any State**, the **Always** and **When Done** conditions, and the rules for which transition fires.
 
 ## Key Features
 
@@ -21,7 +21,7 @@ Graph Toolkit owns authoring. Designers see the toolkit's own states, conditions
 * **Context Values**: Plain reads like "is attacking" or "health" become Blackboard variables bound to getters, with no condition class each.
 * **A Driver That Installs Itself**: Machines tick right after scripts' `FixedUpdate` and before physics, and present right after scripts' `Update`, all from one loop.
 * **Diagnostics That Name The Problem**: Graph markers for anything the importer would skip, and a warning naming both transitions when two of them overlap.
-* **Live Highlighting**: In play mode, the selected object's graph shows its active state and the transition it took last.
+* **Live Highlighting**: In play mode, the selected object's graph marks its active state and its progress, the transition just taken, and where it just was, and follows the active state across the canvas.
 * **Works With fixed-input, Without Depending On It**: When [fixed-input](https://fixed-input.mygamedevtools.com) is installed, ticks come from its clock automatically.
 
 ## Installation

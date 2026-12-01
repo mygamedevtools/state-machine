@@ -9,14 +9,21 @@ description: Acompanhe uma máquina rodando no seu grafo, e leia os seus valores
 
 No modo de jogo, selecione um GameObject com um `StateMachineHost` e dê um duplo clique no grafo no seu campo **State Machine**.
 
-* A cor de destaque do estado ativo fica animada.
-* A última transição que ele tomou é desenhada em verde.
+| | Aparência |
+|---|---|
+| **O estado ativo** | Contornado em âmbar. A sua faixa cinza vira uma barra de progresso: o progresso que o estado reporta através de [`Progress`](./built-in-nodes.md#when-done), ou então a sua saída mais curta baseada só no tempo, como `Ticks In State ≥ 20`. |
+| **Um estado em espera** | Um sem nenhum dos dois, que fica até algo acontecer, mostra no lugar listras âmbar rolando pela sua faixa. |
+| **A transição que acabou de ser tomada** | Âmbar e em negrito, com um pulso correndo por ela, por meio segundo depois que o estado é entrado. |
+| **O que acabou de ser deixado** | O estado e a transição tomada para entrar nele ficam vermelho-tomate e desaparecem ao longo de um segundo. |
+| **Todas as outras transições** | Ficam em segundo plano, esmaecidas, incluindo as de Any State. |
 
-![O grafo da Ellen no modo de jogo: Combo 2 está ativo, e a transição de Combo 1 para Combo 2 está desenhada em verde.](/img/editor/ellen-graph-live.png)
+![O grafo da Ellen no modo de jogo: Combo 2 está ativo, contornado em âmbar, com a transição de Combo 1 em âmbar. Combo 1 e a transição para ele desaparecem em vermelho-tomate.](/img/editor/ellen-graph-live.png)
+
+Quando um estado fica ativo fora da área visível, o canvas se desloca para centralizá-lo, no mesmo zoom, como a janela do Animator. Ele só se move quando o estado ativo muda, então você pode navegar livremente enquanto um estado está em espera, e um deslocamento que você mesmo começa tem prioridade.
 
 Ele acompanha uma máquina por vez, a do GameObject selecionado, então mil máquinas rodando não custam nada aqui. Ele só lê o runner, e não faz nada enquanto a janela está fechada.
 
-Desligue e ligue pelo menu do canvas do grafo: clique com o botão direito em um ponto vazio do canvas e escolha **Turn Off Live Highlighting** ou **Turn On Live Highlighting**. A configuração é guardada nas preferências do Editor, então ela sobrevive a reinicializações.
+Os dois são ligados e desligados pelo menu do canvas do grafo: clique com o botão direito em um ponto vazio do canvas e escolha **Turn Off Live Highlighting** ou **Stop Following the Active State**, e as mesmas entradas os ligam de novo. As configurações são guardadas nas preferências do Editor, então elas sobrevivem a reinicializações.
 
 ## A seção Info {/* #the-info-section */}
 

@@ -168,7 +168,7 @@
 }
 
 .statusTaken {
-  color: var(--mgt-color-success-text);
+  color: var(--mgt-color-accent);
 }
 
 .statusRule {

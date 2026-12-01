@@ -1,0 +1,80 @@
+---
+sidebar_position: 8
+description: Graph markers, import errors, overlap warnings, and when each one runs.
+---
+
+# Diagnostics
+
+Each problem is reported once, in the place it can be fixed: on the graph for what's drawn, in the console for what only running your code can find, and at runtime for what only playing can show.
+
+## In the graph
+
+Validation runs on every edit and puts a marker on the state or transition concerned:
+
+| Marker | Severity |
+|---|---|
+| No Entry, or more than one | Error |
+| An Entry without an Always transition, or with more than one | Error |
+| An Always transition anywhere but Entry | Error |
+| A When Done transition on Entry | Error |
+| A state that doesn't build for the graph's context | Error |
+| An empty rule or group, which never fires | Warning |
+| Always mixed with other conditions in one rule | Warning |
+| A condition that doesn't build for the graph's context | Warning |
+| A variable comparison whose variable isn't a context value, or has the wrong type | Warning |
+| Ticks In State against a negative number | Warning |
+| A transition into Entry or Any State, which can't be entered | Warning |
+
+A **warning** means the importer skips that rule or transition and compiles the rest. An **error** means the graph can't run as drawn. Each message says what to do:
+
+```
+Entry needs a transition whose only condition is Always, so the machine always has a state to start in.
+```
+
+While the graph's window is open, Graph Toolkit also prints each new marker to the console once, prefixed with the asset path. The importer doesn't repeat them, so each problem is reported once, and an empty new graph reports nothing.
+
+## In the console
+
+The importer reports what only running your code can find:
+
+* a `Build()` that throws, with the exception's message;
+* a `Build()` that returns null;
+* a runtime object that isn't `[Serializable]`;
+* as a warning, a [When Done](./built-in-nodes.md#when-done) transition on a state whose runtime class overrides neither `Progress` nor `IsDone`, so it never finishes.
+
+```
+Assets/Characters/Player.charfsm: Build() on 'Dashing' returned null instead of a runtime state.
+```
+
+## At runtime
+
+In the editor and in development builds, which define `UNITY_ENABLE_CHECKS`:
+
+* **Overlapping siblings** are named once each. When a rule fires, the runner checks whether a later sibling with another destination would also have passed, and if so says which won and why ([rule 5](./the-contract.md#5-when-sibling-rules-pass-together-creation-order-decides)):
+
+  ```
+  [StateMachine] 'Character' on 'Player': 'Attacking → Combo' and 'Attacking → Moving' both passed at tick
+  4120. Took 'Attacking → Combo' (created first).
+  ```
+
+  The check re-evaluates conditions, which is one more reason `Evaluate` must never consume. It compiles out of release builds.
+
+In every build:
+
+* **A machine that can't start** throws when it's created, naming the asset and what's wrong, rather than failing on its first tick:
+
+  ```
+  'Character' can't run with a EnemyContext context: state 'Dashing' is a Dashing, built for a CharacterContext context.
+  ```
+
+  The same goes for a state whose type was renamed or deleted since the graph was imported, and for a variable comparison the context values no longer declare.
+
+* **Driving a machine from its own callbacks** throws: starting, ticking or stopping it from inside `OnEnter`, `OnTick`, `OnFrame`, `OnExit` or a condition ([rule 4](./the-contract.md#4-change-state-through-the-graph-never-from-inside-a-callback)).
+
+* **An exception in a state or condition** is logged, and the driver moves on to the next machine.
+
+A rule turned off in Graph Toolkit is skipped silently, as the toolkit intends.
+
+## Reimporting
+
+Editing a `Build()` method or a runtime class reimports every graph on its own, so a compiled asset never runs stale code. That includes moving a runtime class to another assembly.

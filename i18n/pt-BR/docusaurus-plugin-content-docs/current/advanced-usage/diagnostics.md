@@ -14,8 +14,9 @@ A validação roda a cada edição e coloca um marcador no estado ou na transiç
 | Marcador | Severidade |
 |---|---|
 | Nenhum Entry, ou mais de um | Erro |
-| Um Entry sem uma transição Always | Erro |
-| Uma transição Always em Any State, mais de uma em um estado, ou uma de volta ao mesmo estado | Erro |
+| Um Entry sem uma transição Always, ou com mais de uma | Erro |
+| Uma transição Always em qualquer lugar que não seja Entry | Erro |
+| Uma transição When Done em Entry | Erro |
 | Um estado que não é construído para o contexto do grafo | Erro |
 | Uma regra ou um grupo vazio, que nunca dispara | Aviso |
 | Always misturada com outras condições em uma mesma regra | Aviso |
@@ -38,7 +39,8 @@ O importador reporta o que só rodar o seu código consegue encontrar:
 
 * um `Build()` que lança uma exceção, com a mensagem da exceção;
 * um `Build()` que retorna null;
-* um objeto de runtime que não é `[Serializable]`.
+* um objeto de runtime que não é `[Serializable]`;
+* como um aviso, uma transição [When Done](./built-in-nodes.md#when-done) em um estado cuja classe de runtime não sobrescreve nem `Progress` nem `IsDone`, então ele nunca termina.
 
 ```
 Assets/Characters/Player.charfsm: Build() on 'Dashing' returned null instead of a runtime state.
