@@ -62,6 +62,9 @@ namespace MyGameDevTools.StateMachine
         internal ValueLeaf[] Values => _values;
         internal TickLeaf[] Ticks => _ticks;
 
+        /// <summary>The context values the graph's variable comparisons read, or null when it compares none.</summary>
+        internal ContextValues ContextValues => _contextValues;
+
         internal void Initialize(
             Hash128 graphId, string[] stateNames, Hash128[] stateIds, RuntimeState[] states,
             RuleSet[] stateRules, RuleSet anyStateRules, RuleSet entryRules,

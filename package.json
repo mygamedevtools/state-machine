@@ -1,6 +1,6 @@
 {
   "name": "com.mygamedevtools.state-machine",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "displayName": "My State Machine",
   "description": "State machines authored in Unity's Graph Toolkit state machine editor, and run by a small, allocation-free runtime that ticks once per fixed step.\n\nA condition peeks while it is tested and consumes only when its transition fires, so two transitions can test the same press without one eating it from the other:\n\n┃ public override bool Evaluate(CharacterContext c, in StateInfo info) => c.Input.Attack.Peek(info.Tick);\n┃ public override void OnTaken(CharacterContext c, in StateInfo info) => c.Input.Attack.TryConsume(info.Tick);\n\n▪ Graph Toolkit owns authoring; the package adds the runtime, the importer, Entry, Any State and the Always fallback.\n▪ At most one transition per step, Any State first, Always last, whatever order transitions were drawn in.\n▪ One shared asset and one small runner per character: a thousand characters tick in a fraction of a millisecond and allocate nothing.\n▪ Blackboard variables bound to context values, so plain reads need no condition class.\n▪ A driver that installs itself into the player loop, after scripts' FixedUpdate and before physics.\n▪ Graph markers, overlap warnings and live highlighting of the selected character.\n▪ Uses fixed-input's clock automatically when it is installed, without depending on it.",
   "unity": "6000.7",
@@ -28,7 +28,7 @@
     {
       "displayName": "Ellen State Machine",
       "description": "The 3D Game Kit's Ellen as a state machine graph: locomotion, a jump and landing, a four-hit combo with Ticks In State windows, hits through a re-entering Any State, death and respawn, and breakable boxes running their own graph. Simulation runs in fixed steps from an input surface; the Animator only presents. Requires fixed-input. Materials upgrade to URP or HDRP on import.",
-      "path": "Samples/EllenStateMachine"
+      "path": "Samples~/EllenStateMachine"
     }
   ]
 }

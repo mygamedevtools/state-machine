@@ -70,9 +70,11 @@ namespace MyGameDevTools.StateMachine.Editor
             }
         }
 
-        /// <summary>Reports, on the graph, every problem the importer would skip or reject.</summary>
+        /// <summary>Styles the graph, and reports on it every problem the importer would skip or reject.</summary>
         public override void OnStateMachineChanged(StateMachineLogger logger)
         {
+            StateMachineStyle.Apply(this);
+
             var diagnostics = new List<StateMachineCompiler.Diagnostic>();
             StateMachineCompiler.Compile(this, invokeBuilders: false, diagnostics);
 

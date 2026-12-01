@@ -1,0 +1,4 @@
+/* A plain state card: no icon beside the title. */
+.ge-state__icon {
+    display: none;
+}
