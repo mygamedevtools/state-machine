@@ -26,6 +26,13 @@ namespace MyGameDevTools.StateMachine.Tests
         public RuntimeState<RecordingContext> Build() => new RecordingState(this.Option<string>(NameOption));
     }
 
+    /// <summary>A state that knows its length, two ticks, so When Done passes for it.</summary>
+    [Serializable]
+    public sealed class TimedStateNode : State, IStateBuilder<RecordingContext>
+    {
+        public RuntimeState<RecordingContext> Build() => new TimedState(2);
+    }
+
     [Serializable, Condition("Flag")]
     public sealed class FlagConditionNode : Condition<string>, IConditionBuilder<RecordingContext>
     {

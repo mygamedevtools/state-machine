@@ -49,6 +49,28 @@ namespace MyGameDevTools.StateMachine.Tests
     [Serializable]
     public sealed class OtherContextState : RuntimeState<OtherContext> { }
 
+    /// <summary>A state that knows its length: it reports its progress, so it's done once that many ticks have run.</summary>
+    [Serializable]
+    public sealed class TimedState : RuntimeState<RecordingContext>
+    {
+        public uint Length;
+
+        public TimedState(uint length) => Length = length;
+
+        public override float? Progress(RecordingContext context, in StateInfo info) => info.TicksInState / (float)Length;
+    }
+
+    /// <summary>A state that finishes on something other than time: once a named flag is set on the context.</summary>
+    [Serializable]
+    public sealed class FlagDoneState : RuntimeState<RecordingContext>
+    {
+        public string Flag;
+
+        public FlagDoneState(string flag) => Flag = flag;
+
+        public override bool IsDone(RecordingContext context, in StateInfo info) => context.Flags.Contains(Flag);
+    }
+
     /// <summary>True while a named flag is set on the context.</summary>
     [Serializable]
     public sealed class FlagCondition : RuntimeCondition<RecordingContext>

@@ -20,13 +20,13 @@ namespace MyGameDevTools.StateMachine.Samples.Editor
     [ScriptedImporter(1, BoxGraph.Extension)]
     public sealed class BoxGraphImporter : StateMachineImporter<BoxGraph> { }
 
-    [Serializable, UseWithStateMachine(typeof(BoxGraph)), State("Box", null, "Intact")]
+    [Serializable, UseWithStateMachine(typeof(BoxGraph)), State("Box", null, "Intact", StateMachineStyle.PlainState)]
     public sealed class BoxIntactNode : State, IStateBuilder<BoxContext>
     {
         public RuntimeState<BoxContext> Build() => new BoxIntact();
     }
 
-    [Serializable, UseWithStateMachine(typeof(BoxGraph)), State("Box", null, "Struck")]
+    [Serializable, UseWithStateMachine(typeof(BoxGraph)), State("Box", null, "Struck", StateMachineStyle.PlainState)]
     public sealed class BoxStruckNode : State, IStateBuilder<BoxContext>
     {
         public const string ShakeTicksOption = "Shake Ticks";
@@ -37,7 +37,7 @@ namespace MyGameDevTools.StateMachine.Samples.Editor
         public RuntimeState<BoxContext> Build() => new BoxStruck(this.Option<int>(ShakeTicksOption));
     }
 
-    [Serializable, UseWithStateMachine(typeof(BoxGraph)), State("Box", null, "Broken")]
+    [Serializable, UseWithStateMachine(typeof(BoxGraph)), State("Box", null, "Broken", StateMachineStyle.PlainState)]
     public sealed class BoxBrokenNode : State, IStateBuilder<BoxContext>
     {
         public const string DebrisTicksOption = "Debris Ticks";
@@ -48,7 +48,7 @@ namespace MyGameDevTools.StateMachine.Samples.Editor
         public RuntimeState<BoxContext> Build() => new BoxBroken(this.Option<int>(DebrisTicksOption));
     }
 
-    [Serializable, UseWithStateMachine(typeof(BoxGraph)), State("Box", null, "Respawning")]
+    [Serializable, UseWithStateMachine(typeof(BoxGraph)), State("Box", null, "Respawning", StateMachineStyle.PlainState)]
     public sealed class BoxRespawningNode : State, IStateBuilder<BoxContext>
     {
         public const string GrowTicksOption = "Grow Ticks";

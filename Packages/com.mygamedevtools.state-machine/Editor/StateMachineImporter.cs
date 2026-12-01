@@ -35,11 +35,15 @@ namespace MyGameDevTools.StateMachine.Editor
             StateMachineAsset asset = builder.Build(Path.GetFileNameWithoutExtension(ctx.assetPath));
 
             // Structural problems are already markers on the graph, and a brand-new graph has nothing in it yet, so
-            // only failures found by running game code reach the console.
+            // only problems found by running game code reach the console.
             foreach (StateMachineCompiler.Diagnostic diagnostic in diagnostics)
             {
-                if (diagnostic.FromBuild)
+                if (!diagnostic.FromBuild)
+                    continue;
+                if (diagnostic.IsError)
                     ctx.LogImportError($"{ctx.assetPath}: {diagnostic.Message}");
+                else
+                    ctx.LogImportWarning($"{ctx.assetPath}: {diagnostic.Message}");
             }
 
             ctx.AddObjectToAsset("StateMachine", asset);

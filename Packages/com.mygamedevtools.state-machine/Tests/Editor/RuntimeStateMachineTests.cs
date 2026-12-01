@@ -261,42 +261,99 @@ namespace MyGameDevTools.StateMachine.Tests
             CollectionAssert.Contains(_context.Log, $"Stagger.Enter(prev {stagger})");
         }
 
-        // ---- Fallbacks and empty rules ----------------------------------------------------------------
+        // ---- When Done --------------------------------------------------------------------------------
 
         [Test]
-        public void Fallback_IsTakenOnlyWhenNoConditionalRulePasses_WhateverOrderItWasAddedIn()
+        public void WhenDone_PassesOnceAStateThatKnowsItsLength_HasRunIt()
         {
-            int skill = State("Skill");
-            int dash = State("Dash");
-            int stomp = State("Stomp");
-            _builder.SetFallback(StateMachineAssetBuilder.Entry, skill);
-            _builder.SetFallback(skill, stomp); // drawn first
-            _builder.AddRule(skill, dash, _builder.And(Flag("dash")));
-            _context.Flags.Add("dash");
+            int attack = _builder.AddState("Attack", new TimedState(3));
+            int idle = State("Idle");
+            _builder.SetFallback(StateMachineAssetBuilder.Entry, attack);
+            _builder.AddRule(attack, idle, _builder.And(_builder.WhenDone()));
             RuntimeStateMachine<RecordingContext> machine = Run();
             machine.Tick(0);
-
             machine.Tick(1);
+            machine.Tick(2);
+            Assert.AreEqual(attack, machine.ActiveState, "Two of three ticks: not done yet.");
 
+            machine.Tick(3);
+
+            Assert.AreEqual(idle, machine.ActiveState);
+        }
+
+        [Test]
+        public void WhenDone_AsksIsDone_WhenAStateFinishesOnSomethingElse()
+        {
+            int dash = _builder.AddState("Dash", new FlagDoneState("arrived"));
+            int idle = State("Idle");
+            _builder.SetFallback(StateMachineAssetBuilder.Entry, dash);
+            _builder.AddRule(dash, idle, _builder.And(_builder.WhenDone()));
+            RuntimeStateMachine<RecordingContext> machine = Run();
+            machine.Tick(0);
+            machine.Tick(1);
             Assert.AreEqual(dash, machine.ActiveState);
+
+            _context.Flags.Add("arrived");
+            machine.Tick(2);
+
+            Assert.AreEqual(idle, machine.ActiveState);
         }
 
         [Test]
-        public void Fallback_IsTaken_WhenNothingElsePasses()
+        public void WhenDone_NeverPasses_ForAStateThatNeverFinishes()
         {
-            int skill = State("Skill");
-            int dash = State("Dash");
-            int stomp = State("Stomp");
-            _builder.SetFallback(StateMachineAssetBuilder.Entry, skill);
-            _builder.AddRule(skill, dash, _builder.And(Flag("dash")));
-            _builder.SetFallback(skill, stomp);
+            int idle = State("Idle");
+            int other = State("Other");
+            _builder.SetFallback(StateMachineAssetBuilder.Entry, idle);
+            _builder.AddRule(idle, other, _builder.And(_builder.WhenDone()));
+            RuntimeStateMachine<RecordingContext> machine = Run();
+
+            for (uint tick = 0; tick < 100; tick++)
+                machine.Tick(tick);
+
+            Assert.AreEqual(idle, machine.ActiveState);
+        }
+
+        [Test]
+        public void WhenDone_CombinesWithOtherConditions()
+        {
+            int attack = _builder.AddState("Attack", new TimedState(1));
+            int idle = State("Idle");
+            _builder.SetFallback(StateMachineAssetBuilder.Entry, attack);
+            _builder.AddRule(attack, idle, _builder.And(_builder.WhenDone(), Flag("grounded")));
             RuntimeStateMachine<RecordingContext> machine = Run();
             machine.Tick(0);
-
             machine.Tick(1);
+            machine.Tick(2);
+            Assert.AreEqual(attack, machine.ActiveState, "Done, but not grounded.");
 
-            Assert.AreEqual(stomp, machine.ActiveState);
+            _context.Flags.Add("grounded");
+            machine.Tick(3);
+
+            Assert.AreEqual(idle, machine.ActiveState);
         }
+
+        [Test]
+        public void WhenDone_OnAnyState_AsksTheActiveState()
+        {
+            int attack = _builder.AddState("Attack", new TimedState(2));
+            int idle = State("Idle");
+            _builder.SetFallback(StateMachineAssetBuilder.Entry, attack);
+            _builder.AddRule(StateMachineAssetBuilder.AnyState, idle, _builder.And(_builder.WhenDone()));
+            RuntimeStateMachine<RecordingContext> machine = Run();
+            machine.Tick(0);
+            machine.Tick(1);
+            Assert.AreEqual(attack, machine.ActiveState);
+
+            machine.Tick(2);
+            Assert.AreEqual(idle, machine.ActiveState);
+
+            for (uint tick = 3; tick < 50; tick++)
+                machine.Tick(tick);
+            Assert.AreEqual(idle, machine.ActiveState, "Idle never finishes, and Any State doesn't re-enter it anyway.");
+        }
+
+        // ---- Fallbacks and empty rules ----------------------------------------------------------------
 
         [Test]
         public void EmptyGroups_NeverPass()
@@ -316,12 +373,13 @@ namespace MyGameDevTools.StateMachine.Tests
         }
 
         [Test]
-        public void Builder_RejectsFallbacksThatWouldFireForever()
+        public void Builder_GivesOnlyEntryAFallback()
         {
             int idle = State("Idle");
+            int other = State("Other");
 
             Assert.Throws<ArgumentException>(() => _builder.SetFallback(StateMachineAssetBuilder.AnyState, idle));
-            Assert.Throws<ArgumentException>(() => _builder.SetFallback(idle, idle));
+            Assert.Throws<ArgumentException>(() => _builder.SetFallback(idle, other), "A state's fallback would be taken on its first tick.");
         }
 
         // ---- Consuming input ---------------------------------------------------------------------
@@ -382,19 +440,18 @@ namespace MyGameDevTools.StateMachine.Tests
         }
 
         [Test]
-        public void TheFallback_ConsumesNothing()
+        public void EntrysFallback_ConsumesNothing()
         {
             int idle = State("Idle");
-            int other = State("Other");
+            int attack = State("Attack");
+            _builder.AddRule(StateMachineAssetBuilder.Entry, attack, _builder.And(Press("attack"), Flag("never")));
             _builder.SetFallback(StateMachineAssetBuilder.Entry, idle);
-            _builder.SetFallback(idle, other);
+            _context.Press("attack", 0);
+
             RuntimeStateMachine<RecordingContext> machine = Run();
-            machine.Tick(0);
-            _context.Press("attack", 1);
 
-            machine.Tick(1);
-
-            Assert.IsTrue(_context.IsPressed("attack", 1));
+            Assert.AreEqual(idle, machine.ActiveState);
+            Assert.IsTrue(_context.IsPressed("attack", 0));
         }
 
         // ---- Frames, stopping and time ----------------------------------------------------------------

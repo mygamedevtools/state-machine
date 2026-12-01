@@ -99,10 +99,10 @@ namespace MyGameDevTools.StateMachine.Tests
 
             b.AddRule(attacking, attacking, b.And(C(9, 3), C(4, 0)));
             b.AddRule(attacking, evading, b.And(C(11, 5), C(3, 1)));
-            b.SetFallback(attacking, idle);
+            b.AddRule(attacking, idle, b.And(b.TicksInState(ValueComparison.GreaterOrEqual, 20)));
 
             b.AddRule(evading, attacking, b.And(C(8, 1), C(5, 3)));
-            b.SetFallback(evading, moving);
+            b.AddRule(evading, moving, b.And(b.TicksInState(ValueComparison.GreaterOrEqual, 12)));
 
             b.AddRule(stagger, idle, b.And(C(6, 0), C(2, 1)));
             b.AddRule(stagger, moving, b.Or(C(7, 2), C(9, 4)));

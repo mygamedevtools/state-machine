@@ -42,6 +42,18 @@ namespace MyGameDevTools.StateMachine.Editor
         internal static bool IsFallback(ITransitionRule rule) =>
             rule.RootCondition is IGroupCondition { Count: 1 } root && root.Get(0) is AlwaysCondition;
 
+        /// <summary>Whether <paramref name="condition"/> is a <typeparamref name="T"/>, or a group with one somewhere inside.</summary>
+        static bool Contains<T>(ICondition condition) where T : ICondition
+        {
+            if (condition is T)
+                return true;
+            if (condition is IGroupCondition group)
+                for (int i = 0; i < group.Count; i++)
+                    if (Contains<T>(group.Get(i)))
+                        return true;
+            return false;
+        }
+
         sealed class Walk
         {
             readonly StateMachineGraph _graph;
@@ -50,6 +62,7 @@ namespace MyGameDevTools.StateMachine.Editor
             readonly StateMachineAssetBuilder _builder = new StateMachineAssetBuilder();
             readonly Dictionary<IState, int> _indices = new Dictionary<IState, int>();
             readonly List<IState> _built = new List<IState>();
+            readonly Dictionary<int, RuntimeState> _runtimes = new Dictionary<int, RuntimeState>();
             readonly string _context;
             IReadOnlyList<ContextValueDefinition> _values;
             Type _valuesType;
@@ -66,6 +79,7 @@ namespace MyGameDevTools.StateMachine.Editor
             void Error(string message, object context) => _diagnostics.Add(new Diagnostic(message, context, true));
             void Warning(string message, object context) => _diagnostics.Add(new Diagnostic(message, context, false));
             void BuildError(string message, object context) => _diagnostics.Add(new Diagnostic(message, context, true, fromBuild: true));
+            void BuildWarning(string message, object context) => _diagnostics.Add(new Diagnostic(message, context, false, fromBuild: true));
 
             static string Describe(object context) => context switch
             {
@@ -122,7 +136,9 @@ namespace MyGameDevTools.StateMachine.Editor
                 if (runtime == null)
                     return;
 
-                _indices[state] = _builder.AddState(state.Title, runtime, state.ID);
+                int index = _builder.AddState(state.Title, runtime, state.ID);
+                _indices[state] = index;
+                _runtimes[index] = runtime;
                 _built.Add(state);
             }
 
@@ -177,7 +193,7 @@ namespace MyGameDevTools.StateMachine.Editor
                         var root = rule.RootCondition as IGroupCondition;
                         if (root == null || root.Count == 0)
                         {
-                            Warning($"A rule on '{label}' has no conditions, so it never fires. Add conditions, or Always for a fallback.", transition);
+                            Warning($"A rule on '{label}' has no conditions, so it never fires. Add conditions.", transition);
                             continue;
                         }
 
@@ -185,10 +201,10 @@ namespace MyGameDevTools.StateMachine.Editor
                         {
                             if (fromIndex == StateMachineAssetBuilder.AnyState)
                                 Error($"Any State can't have an Always transition ('{label}'): it would fire from every state on every tick.", transition);
-                            else if (fromIndex == toIndex)
-                                Error($"'{label}' falls back to the same state, so it would re-enter every tick.", transition);
+                            else if (fromIndex != StateMachineAssetBuilder.Entry)
+                                Error($"'{from.Title}' can't have an Always transition ('{label}'): only Entry can. To leave the state when it finishes, use When Done.", transition);
                             else if (hasFallback)
-                                Error($"'{from.Title}' has more than one Always transition. Keep one: it's the only one ever taken.", transition);
+                                Error($"Entry has more than one Always transition. Keep one: it's the only one ever taken.", transition);
                             else
                             {
                                 _builder.SetFallback(fromIndex, toIndex, transition.ID);
@@ -196,6 +212,19 @@ namespace MyGameDevTools.StateMachine.Editor
                             }
 
                             continue;
+                        }
+
+                        if (Contains<WhenDoneCondition>(root))
+                        {
+                            if (fromIndex == StateMachineAssetBuilder.Entry)
+                            {
+                                Error($"Entry can't use When Done ('{label}'): no state has run yet, so nothing can be done. Use Always or another condition.", transition);
+                                continue;
+                            }
+
+                            // Only the built state can tell whether it ever finishes; validation runs no game code.
+                            if (_runtimes.TryGetValue(fromIndex, out RuntimeState runtime) && _invokeBuilders && !runtime.CanFinish)
+                                BuildWarning($"'{label}' waits for When Done, but {runtime.GetType().Name} never finishes: override Progress or IsDone in it, or use another condition.", transition);
                         }
 
                         if (!TryCompile(root, out int node, out string problem))
@@ -253,6 +282,11 @@ namespace MyGameDevTools.StateMachine.Editor
                     case AlwaysCondition _:
                         problem = "Always must be the only condition in its rule.";
                         return false;
+
+                    case WhenDoneCondition _:
+                        node = _builder.WhenDone();
+                        problem = null;
+                        return true;
 
                     case IVariableCondition variable:
                         return TryCompileVariable(variable, out node, out problem);

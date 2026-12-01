@@ -10,5 +10,6 @@ namespace MyGameDevTools.StateMachine.Editor
     /// </remarks>
     [Serializable]
     [UseWithStateMachine(typeof(StateMachineGraph))]
+    [State("", StateMachineStyle.EntryIcon, "Entry")]
     public sealed class Entry : State { }
 }
