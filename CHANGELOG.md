@@ -1,5 +1,12 @@
 # Changelog
 
+# [0.5.0](https://github.com/mygamedevtools/state-machine/compare/0.4.0...0.5.0) (2026-12-02)
+
+
+### Features
+
+* report graph errors on import, author sub-machines from code, add Entered From ([#9](https://github.com/mygamedevtools/state-machine/issues/9)) ([f1a61b6](https://github.com/mygamedevtools/state-machine/commit/f1a61b665bd65b37021e9c7ab6b65157985f15d4))
+
 # [0.4.0](https://github.com/mygamedevtools/state-machine/compare/0.3.0...0.4.0) (2026-12-02)
 
 
