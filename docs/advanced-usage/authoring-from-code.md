@@ -76,8 +76,9 @@ StateMachineDatabase.SaveStateMachine(graph);
 
 * **Transitions between the moved states** move with them, conditions and all.
 * **A transition out** to a state outside now leads to an Exit named after its target, with the same rules, and the box routes that Exit to the target with Exited Via. It still fires only from the state it was drawn from, and reaching the target still takes one transition.
-* **A transition in** now enters the box. The new Entry leads to that state with Always, or, when callers led to different states, routes each caller with [Entered From](./built-in-nodes.md#entered-from) and leads to the first one's state with Always.
+* **A transition in** now enters the box, in the same place in its caller's list. The new Entry leads to that state with Always, or, when callers led to different states, routes each caller with [Entered From](./built-in-nodes.md#entered-from) and leads to the first one's state with Always. A way in Entered From can't tell apart, such as one of a caller's several ways to different states, or one from Any State, an Entry or a box, gets its own route with [Entered Via](./built-in-nodes.md#entered-via).
 * **Variable conditions** keep working: the sub-machine's Blackboard gets a variable of the same name for each one they use, which binds to the same context value.
+* **Every state keeps the order of its transitions**, which is their priority, inside the box and out. Left to itself, the toolkit's move would sort a moved state's transitions by target, put the transitions into the box at the end of their caller's list, in an order of its own, and drop a second transition between the same two moved states.
 
 `SubMachineMove` returns:
 
@@ -86,9 +87,9 @@ StateMachineDatabase.SaveStateMachine(graph);
 | `Box` | The new box, on the canvas the states were on. |
 | `Inside` | The state machine inside the box. |
 | `States` | The moved states, in the order given. They have new IDs, so use these from now on. |
-| `Notes` | Anything it couldn't keep exactly, such as a way in from Any State, which Entered From can't tell apart. Empty when it kept everything. |
+| `Notes` | Anything it couldn't keep exactly, and what to check by hand. Empty when it kept everything. |
 
-It moves states, not boxes, and refuses Entry, Any State and Exit, which belong to their canvas. Call it outside an undo recording: it records its own steps, so undoing it takes several.
+It moves states, not boxes, and refuses Entry, Any State and Exit, which belong to their canvas. The moved states get new IDs, and so do transitions it redraws to keep their order. Call it outside an undo recording: it records its own steps, so undoing it takes several.
 
 ## Graph Toolkit internals
 

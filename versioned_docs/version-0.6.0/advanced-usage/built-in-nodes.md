@@ -1,17 +1,17 @@
 ---
 sidebar_position: 4
-description: Entry, Any State, Exit, Always, When Done, Exited Via, Entered From, Ticks In State, Ticks In Sub-Machine and Ticks In State vs Variable.
+description: Entry, Any State, Exit, Always, When Done, Exited Via, Entered From, Entered Via, Ticks In State, Ticks In Sub-Machine and Ticks In State vs Variable.
 ---
 
 # Built-in Nodes
 
-Every graph is offered three states and seven conditions of the package's own, whatever its context type. Exit, Exited Via, Entered From and Ticks In Sub-Machine belong to [sub-machines](./sub-machines.md).
+Every graph is offered three states and eight conditions of the package's own, whatever its context type. Exit, Exited Via, Entered From, Entered Via and Ticks In Sub-Machine belong to [sub-machines](./sub-machines.md).
 
 ## Entry
 
 **Entry** picks the initial state. Its transitions are checked once, when the machine starts, the same way as any other state's. So `Entry → Dying: Is Dead` before `Entry → Moving: Always` works as you'd expect.
 
-A graph has exactly one Entry, and so does each [sub-machine](./sub-machines.md), where it picks where a caller lands, for example with [Entered From](#entered-from). Each needs exactly one Always transition, so there's always a state to start in.
+A graph has exactly one Entry, and so does each [sub-machine](./sub-machines.md), where it picks where a caller lands, for example with [Entered From](#entered-from) or [Entered Via](#entered-via). Each needs exactly one Always transition, so there's always a state to start in.
 
 Derive from Entry and implement `IStateBuilder` to run code as its machine or sub-machine is entered, ticked and left: see [Code for the whole sub-machine](./sub-machines.md#code-for-the-whole-sub-machine).
 
@@ -89,6 +89,22 @@ See [Transitions drawn from the box](./sub-machines.md#transitions-drawn-from-th
 * It names the state left even through nested Entries, so a sub-machine inside another sees the state outside both.
 * Add it from the **Add Condition** menu, which lists the states outside the sub-machine under **Entered From**, and change the state from the dropdown in its row.
 * It follows the state itself, so renaming the state keeps it attached. Validation marks one with no state picked, one whose state was deleted, one picking a state inside its own sub-machine, and one used anywhere but on a sub-machine's Entry. The root's Entry runs when the machine starts, when no state has been left.
+
+See [Where a caller lands](./sub-machines.md#where-a-caller-lands).
+
+## Entered Via
+
+**Entered Via** passes when a sub-machine is entered through the transition it picks, one of the transitions into its box. It's the incoming counterpart of [Exited Via](#exited-via), and only works on a sub-machine's Entry. Where Entered From tells callers apart by the state they leave, Entered Via tells apart the ways in themselves, such as Grab's two transitions into the Ledge box:
+
+| Rule | Means |
+|---|---|
+| `Entry → Hang: Entered Via Grab → Ledge #2` | Entered through Grab's second transition into Ledge, the ledge starts in Hang. |
+| `Entry → Climb Over: Always` | Entered any other way, including Grab's first transition, it starts in Climb Over. |
+
+* It can also pick a transition from Any State, from the canvas's Entry or from another sub-machine's box, which Entered From can't name.
+* On a sub-machine inside another, it picks a transition into its own box, on the canvas around it. Entered From, by contrast, names the state left outside both.
+* Add it from the **Add Condition** menu, which lists the transitions into the box under **Entered Via**, and change the transition from the dropdown in its row. A state with several transitions into the box gets them numbered in their order: "Grab → Ledge #1", "Grab → Ledge #2".
+* It follows the transition itself, so redrawing that transition detaches it, and its row shows "(missing)". Validation marks one with no transition picked, one whose transition was deleted, redrawn or no longer leads into the box, and one used anywhere but on a sub-machine's Entry.
 
 See [Where a caller lands](./sub-machines.md#where-a-caller-lands).
 
