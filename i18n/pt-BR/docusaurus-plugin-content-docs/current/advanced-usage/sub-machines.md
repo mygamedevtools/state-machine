@@ -47,7 +47,8 @@ Depois clique com o botão direito no canvas e escolha **Create Local Subgraph**
 Criar uma submáquina a partir de uma seleção mantém as transições que cruzavam a sua borda, mas as prende à caixa, e isso muda o que elas significam. Confira cada uma:
 
 * uma transição que levava **para** um dos estados movidos agora entra pelo Entry da submáquina;
-* uma transição que saía **de** um deles agora dispara a partir de todo estado dentro dela (veja [abaixo](#transitions-drawn-from-the-box)).
+* uma transição que saía **de** um deles agora dispara a partir de todo estado dentro dela (veja [abaixo](#transitions-drawn-from-the-box));
+* a ordem das transições, que é a sua prioridade, muda: as transições de um estado movido são ordenadas pelo destino, as transições para a caixa vão para o fim da lista de quem chama, em uma ordem própria, e uma segunda transição entre os mesmos dois estados movidos é descartada.
 
 Por código, `MoveIntoSubMachine` faz a conversão e mantém o que cada transição significava: veja [Autoria por Código](./authoring-from-code.md#moving-states-into-a-sub-machine).
 :::
@@ -67,6 +68,7 @@ As saídas são vermelhas, com uma seta saindo de um colchete. No canvas do pai,
 Uma transição para a caixa entra pelo Entry da submáquina, e as regras do Entry escolhem o estado. Elas são verificadas no mesmo tick, como parte da mesma transição:
 
 * **Entered From** encaminha pelo estado que a transição deixou, sem código de jogo: `Entry → Descend: Entered From Ledge` começa a escalada em Descend quando ela é entrada a partir de Ledge, e `Entry → Grab: Always` em Grab vindo de qualquer outro lugar. O menu **Add Condition** lista os estados fora da submáquina em **Entered From**. Ela nomeia o estado deixado mesmo através de Entries aninhados.
+* **Entered Via** encaminha pela transição para a caixa, para quem chama com vários caminhos de entrada: quando Grab tem duas transições para Ledge, `Entry → Hang: Entered Via Grab → Ledge #2` manda a segunda para Hang, e a primeira cai onde o Always levar. Ela também pode nomear uma entrada vinda de Any State, do Entry do canvas ou de outra caixa. O menu **Add Condition** lista as transições para a caixa em **Entered Via**.
 * **Um valor de contexto** encaminha por qualquer coisa que o jogo saiba, como `At Top Edge`.
 * **As suas próprias condições** podem ler `info.Previous`: no Entry de uma submáquina, ele é o estado que a transição está deixando.
 

@@ -28,6 +28,8 @@ A validação roda a cada edição e coloca um marcador no estado ou na transiç
 | Ticks In State contra um número negativo | Aviso |
 | Exited Via sem saída escolhida, escolhendo uma saída deletada ou a de outra caixa, ou usada em qualquer lugar que não seja a transição de uma caixa | Aviso |
 | Entered From sem estado escolhido, escolhendo um estado deletado ou um dentro da sua própria submáquina, ou usada em qualquer lugar que não seja o Entry de uma submáquina | Aviso |
+| Entered Via sem transição escolhida, escolhendo uma que foi deletada, redesenhada ou não leva mais para a caixa, ou usada em qualquer lugar que não seja o Entry de uma submáquina | Aviso |
+| Uma regra do Entry de uma submáquina que nunca é tomada, porque uma anterior testa só o mesmo caminho de entrada, como um segundo Entered From Grab | Aviso |
 | Uma segunda transição encaminhando a mesma saída só com Exited Via, que nunca é tomada | Aviso |
 | Duas saídas com o mesmo título em uma submáquina | Aviso |
 | Ticks In Sub-Machine em um Entry | Aviso |

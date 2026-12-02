@@ -76,8 +76,9 @@ StateMachineDatabase.SaveStateMachine(graph);
 
 * **Transições entre os estados movidos** vão junto com eles, com condições e tudo.
 * **Uma transição de saída** para um estado de fora agora leva a uma Exit com o nome do seu destino, com as mesmas regras, e a caixa encaminha essa Exit para o destino com Exited Via. Ela continua disparando só a partir do estado de onde foi desenhada, e chegar ao destino continua levando uma transição.
-* **Uma transição de entrada** agora entra na caixa. O novo Entry leva àquele estado com Always, ou, quando quem chamava levava a estados diferentes, encaminha cada um com [Entered From](./built-in-nodes.md#entered-from) e leva ao estado do primeiro com Always.
+* **Uma transição de entrada** agora entra na caixa, no mesmo lugar da lista de quem chama. O novo Entry leva àquele estado com Always, ou, quando quem chamava levava a estados diferentes, encaminha cada um com [Entered From](./built-in-nodes.md#entered-from) e leva ao estado do primeiro com Always. Uma entrada que Entered From não consegue diferenciar, como um dos vários caminhos de quem chama para estados diferentes, ou uma vinda de Any State, de um Entry ou de uma caixa, ganha a sua própria rota com [Entered Via](./built-in-nodes.md#entered-via).
 * **Condições de variável** continuam funcionando: o Blackboard da submáquina ganha uma variável com o mesmo nome para cada uma que elas usam, que se liga ao mesmo valor de contexto.
+* **Todo estado mantém a ordem das suas transições**, que é a sua prioridade, dentro da caixa e fora dela. Sozinho, o movimento do toolkit ordenaria as transições de um estado movido pelo destino, poria as transições para a caixa no fim da lista de quem chama, em uma ordem própria, e descartaria uma segunda transição entre os mesmos dois estados movidos.
 
 `SubMachineMove` retorna:
 
@@ -86,9 +87,9 @@ StateMachineDatabase.SaveStateMachine(graph);
 | `Box` | A nova caixa, no canvas em que os estados estavam. |
 | `Inside` | A máquina de estados dentro da caixa. |
 | `States` | Os estados movidos, na ordem dada. Eles têm novos IDs, então use estes daqui em diante. |
-| `Notes` | Tudo o que não deu para manter exatamente, como uma entrada vinda de Any State, que Entered From não consegue diferenciar. Vazia quando manteve tudo. |
+| `Notes` | Tudo o que não deu para manter exatamente, e o que conferir à mão. Vazia quando manteve tudo. |
 
-Ele move estados, não caixas, e recusa Entry, Any State e Exit, que pertencem ao seu canvas. Chame-o fora de uma gravação de undo: ele grava os seus próprios passos, então desfazê-lo leva vários.
+Ele move estados, não caixas, e recusa Entry, Any State e Exit, que pertencem ao seu canvas. Os estados movidos ganham IDs novos, e as transições que ele redesenha para manter a ordem também. Chame-o fora de uma gravação de undo: ele grava os seus próprios passos, então desfazê-lo leva vários.
 
 ## Internals do Graph Toolkit {/* #graph-toolkit-internals */}
 

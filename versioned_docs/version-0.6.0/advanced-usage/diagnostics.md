@@ -28,6 +28,8 @@ Validation runs on every edit and puts a marker on the state or transition conce
 | Ticks In State against a negative number | Warning |
 | Exited Via with no exit picked, picking a deleted exit or another box's, or used anywhere but on a box's transition | Warning |
 | Entered From with no state picked, picking a deleted state or one inside its own sub-machine, or used anywhere but on a sub-machine's Entry | Warning |
+| Entered Via with no transition picked, picking one that was deleted, redrawn or no longer leads into the box, or used anywhere but on a sub-machine's Entry | Warning |
+| A sub-machine's Entry rule that's never taken, because an earlier one tests only the same way in, such as a second Entered From Grab | Warning |
 | A second transition routing the same exit with Exited Via alone, which is never taken | Warning |
 | Two exits with one title in a sub-machine | Warning |
 | Ticks In Sub-Machine on an Entry | Warning |

@@ -47,7 +47,8 @@ Then right-click the canvas and choose **Create Local Subgraph**, or select stat
 Creating a sub-machine from a selection keeps the transitions that crossed its edge, but attaches them to the box, and that changes what they mean. Check each one:
 
 * a transition that led **into** one of the moved states now enters through the sub-machine's Entry;
-* a transition that left **from** one of them now fires from every state inside (see [below](#transitions-drawn-from-the-box)).
+* a transition that left **from** one of them now fires from every state inside (see [below](#transitions-drawn-from-the-box));
+* the order of transitions, which is their priority, changes: a moved state's transitions are sorted by target, the transitions into the box go to the end of their caller's list, in an order of their own, and a second transition between the same two moved states is dropped.
 
 From code, `MoveIntoSubMachine` does the conversion and keeps what each transition meant: see [Authoring from Code](./authoring-from-code.md#moving-states-into-a-sub-machine).
 :::
@@ -67,6 +68,7 @@ Exits are red, with an arrow leaving a bracket. On the parent's canvas, the box 
 A transition into the box enters through the sub-machine's Entry, and Entry's rules pick the state. They're checked in the same tick, as part of the same transition:
 
 * **Entered From** routes by the state the transition left, with no game code: `Entry → Descend: Entered From Ledge` starts the climb in Descend when it's entered from Ledge, and `Entry → Grab: Always` in Grab from anywhere else. The **Add Condition** menu lists the states outside the sub-machine under **Entered From**. It names the state left even through nested Entries.
+* **Entered Via** routes by the transition into the box, for a caller with several ways in: when Grab has two transitions into Ledge, `Entry → Hang: Entered Via Grab → Ledge #2` sends the second one to Hang, and the first lands wherever Always leads. It can also name a way in from Any State, from the canvas's Entry or from another box. The **Add Condition** menu lists the transitions into the box under **Entered Via**.
 * **A context value** routes by anything the game knows, such as `At Top Edge`.
 * **Your own conditions** can read `info.Previous`: on a sub-machine's Entry, it's the state the transition is leaving.
 

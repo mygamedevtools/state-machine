@@ -1,17 +1,17 @@
 ---
 sidebar_position: 4
-description: Entry, Any State, Exit, Always, When Done, Exited Via, Entered From, Ticks In State, Ticks In Sub-Machine e Ticks In State vs Variable.
+description: Entry, Any State, Exit, Always, When Done, Exited Via, Entered From, Entered Via, Ticks In State, Ticks In Sub-Machine e Ticks In State vs Variable.
 ---
 
 # Nós Nativos
 
-Todo grafo recebe três estados e sete condições do próprio pacote, qualquer que seja o seu tipo de contexto. Exit, Exited Via, Entered From e Ticks In Sub-Machine pertencem às [submáquinas](./sub-machines.md).
+Todo grafo recebe três estados e oito condições do próprio pacote, qualquer que seja o seu tipo de contexto. Exit, Exited Via, Entered From, Entered Via e Ticks In Sub-Machine pertencem às [submáquinas](./sub-machines.md).
 
 ## Entry {/* #entry */}
 
 **Entry** escolhe o estado inicial. As suas transições são verificadas uma vez, quando a máquina inicia, do mesmo jeito que as de qualquer outro estado. Então `Entry → Dying: Is Dead` antes de `Entry → Moving: Always` funciona como você esperaria.
 
-Um grafo tem exatamente um Entry, e cada [submáquina](./sub-machines.md) também, onde ele escolhe onde quem chama cai, por exemplo com [Entered From](#entered-from). Cada um precisa de exatamente uma transição Always, para que sempre haja um estado em que começar.
+Um grafo tem exatamente um Entry, e cada [submáquina](./sub-machines.md) também, onde ele escolhe onde quem chama cai, por exemplo com [Entered From](#entered-from) ou [Entered Via](#entered-via). Cada um precisa de exatamente uma transição Always, para que sempre haja um estado em que começar.
 
 Derive de Entry e implemente `IStateBuilder` para rodar código quando a sua máquina ou submáquina é entrada, faz tick e é deixada: veja [Código para a submáquina inteira](./sub-machines.md#code-for-the-whole-sub-machine).
 
@@ -89,6 +89,22 @@ Veja [Transições desenhadas a partir da caixa](./sub-machines.md#transitions-d
 * Ela nomeia o estado deixado mesmo através de Entries aninhados, então uma submáquina dentro de outra vê o estado fora das duas.
 * Adicione-a pelo menu **Add Condition**, que lista os estados fora da submáquina em **Entered From**, e mude o estado pelo dropdown na linha dela.
 * Ela segue o próprio estado, então renomear o estado a mantém ligada. A validação marca uma sem estado escolhido, uma cujo estado foi deletado, uma que escolhe um estado dentro da sua própria submáquina, e uma usada em qualquer lugar que não seja o Entry de uma submáquina. O Entry da raiz roda quando a máquina inicia, quando nenhum estado foi deixado.
+
+Veja [Onde quem chama cai](./sub-machines.md#where-a-caller-lands).
+
+## Entered Via {/* #entered-via */}
+
+**Entered Via** passa quando uma submáquina é entrada pela transição que ela escolhe, uma das transições para a sua caixa. Ela é a contraparte de entrada da [Exited Via](#exited-via), e só funciona no Entry de uma submáquina. Onde Entered From diferencia quem chama pelo estado que deixa, Entered Via diferencia os próprios caminhos de entrada, como as duas transições de Grab para a caixa Ledge:
+
+| Regra | Significa |
+|---|---|
+| `Entry → Hang: Entered Via Grab → Ledge #2` | Entrando pela segunda transição de Grab para Ledge, a borda começa em Hang. |
+| `Entry → Climb Over: Always` | Entrando por qualquer outro caminho, inclusive a primeira transição de Grab, ela começa em Climb Over. |
+
+* Ela também pode escolher uma transição vinda de Any State, do Entry do canvas ou da caixa de outra submáquina, que Entered From não consegue nomear.
+* Em uma submáquina dentro de outra, ela escolhe uma transição para a sua própria caixa, no canvas em volta dela. Já Entered From nomeia o estado deixado fora das duas.
+* Adicione-a pelo menu **Add Condition**, que lista as transições para a caixa em **Entered Via**, e mude a transição pelo dropdown na linha dela. Um estado com várias transições para a caixa recebe-as numeradas na sua ordem: "Grab → Ledge #1", "Grab → Ledge #2".
+* Ela segue a própria transição, então redesenhar essa transição a desliga, e a linha dela mostra "(missing)". A validação marca uma sem transição escolhida, uma cuja transição foi deletada, redesenhada ou não leva mais para a caixa, e uma usada em qualquer lugar que não seja o Entry de uma submáquina.
 
 Veja [Onde quem chama cai](./sub-machines.md#where-a-caller-lands).
 
