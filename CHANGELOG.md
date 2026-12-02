@@ -1,5 +1,12 @@
 # Changelog
 
+# [0.6.0](https://github.com/mygamedevtools/state-machine/compare/0.5.1...0.6.0) (2026-12-02)
+
+
+### Features
+
+* add Entered Via, and route each way into a moved sub-machine exactly ([#12](https://github.com/mygamedevtools/state-machine/issues/12)) ([cd6829e](https://github.com/mygamedevtools/state-machine/commit/cd6829ef4410468fc81967c7db78fbd9808649d7))
+
 ## [0.5.1](https://github.com/mygamedevtools/state-machine/compare/0.5.0...0.5.1) (2026-12-02)
 
 
