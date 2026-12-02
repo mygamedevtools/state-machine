@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.1](https://github.com/mygamedevtools/state-machine/compare/0.5.0...0.5.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* keep transition order and every transition when moving states into a sub-machine ([#11](https://github.com/mygamedevtools/state-machine/issues/11)) ([37f8839](https://github.com/mygamedevtools/state-machine/commit/37f88392efbe08a2d38c9f55a9632a94aa6b6421))
+
 # [0.5.0](https://github.com/mygamedevtools/state-machine/compare/0.4.0...0.5.0) (2026-12-02)
 
 
