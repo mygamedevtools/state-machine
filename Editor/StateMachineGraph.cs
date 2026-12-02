@@ -71,17 +71,23 @@ namespace MyGameDevTools.StateMachine.Editor
         }
 
         /// <summary>Styles the graph, and reports on it every problem the importer would skip or reject.</summary>
+        /// <remarks>
+        /// A sub-machine is a graph of its own that Graph Toolkit validates separately, but its problems often depend
+        /// on its surroundings, such as which exits its box routes. So every canvas compiles the whole graph from its
+        /// root, as the importer does, and shows the problems that belong on it.
+        /// </remarks>
         public override void OnStateMachineChanged(StateMachineLogger logger)
         {
             StateMachineStyle.Apply(this);
 
+            StateMachineGraph root = FindRoot();
             var diagnostics = new List<StateMachineCompiler.Diagnostic>();
-            StateMachineCompiler.Compile(this, invokeBuilders: false, diagnostics);
+            StateMachineCompiler.Compile(root, invokeBuilders: false, diagnostics);
 
             foreach (StateMachineCompiler.Diagnostic diagnostic in diagnostics)
             {
                 // Without a state or transition to attach to, a message only reaches the console, on every edit.
-                if (diagnostic.Context == null)
+                if (diagnostic.Context == null || !BelongsHere(diagnostic.Context, root))
                     continue;
 
                 if (diagnostic.IsError)
@@ -89,6 +95,27 @@ namespace MyGameDevTools.StateMachine.Editor
                 else
                     logger.LogWarning(diagnostic.Message, diagnostic.Context);
             }
+        }
+
+        /// <summary>The graph this one is stored in: itself, unless it's a sub-machine, which lives in its root graph's file.</summary>
+        StateMachineGraph FindRoot()
+        {
+            if (AssetGuid != default)
+                return this;
+
+            string path = StateMachineDatabase.GetStateMachineAssetPath(this);
+            return string.IsNullOrEmpty(path) ? this : StateMachineDatabase.LoadStateMachine<StateMachineGraph>(path) ?? this;
+        }
+
+        bool BelongsHere(object context, StateMachineGraph root)
+        {
+            Unity.GraphToolkit.Editor.StateMachine owner = context switch
+            {
+                IState state => state.StateMachine,
+                ITransition transition => transition.FromState?.StateMachine,
+                _ => root,
+            };
+            return owner != null && owner.ID == ID;
         }
     }
 

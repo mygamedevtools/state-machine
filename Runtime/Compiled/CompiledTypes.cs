@@ -3,7 +3,36 @@ using UnityEngine;
 
 namespace MyGameDevTools.StateMachine
 {
-    /// <summary>The rules leaving one state: a range of conditional rules, then, for Entry only, its fallback.</summary>
+    /// <summary>What a rule leads to: a state, a sub-machine (entered through its Entry), or one of a sub-machine's exits.</summary>
+    internal enum RuleTargetKind : byte
+    {
+        State,
+        SubMachine,
+        Exit,
+    }
+
+    /// <summary>A rule's destination: a <see cref="RuleTargetKind"/> and the index of that state, sub-machine or exit in the asset.</summary>
+    [Serializable]
+    internal struct RuleTarget : IEquatable<RuleTarget>
+    {
+        public RuleTargetKind Kind;
+        public int Index;
+
+        public static RuleTarget None => new RuleTarget { Kind = RuleTargetKind.State, Index = StateInfo.None };
+
+        public static RuleTarget State(int index) => new RuleTarget { Kind = RuleTargetKind.State, Index = index };
+        public static RuleTarget SubMachine(int index) => new RuleTarget { Kind = RuleTargetKind.SubMachine, Index = index };
+        public static RuleTarget Exit(int index) => new RuleTarget { Kind = RuleTargetKind.Exit, Index = index };
+
+        public bool IsNone => Kind == RuleTargetKind.State && Index == StateInfo.None;
+
+        public bool Equals(RuleTarget other) => Kind == other.Kind && Index == other.Index;
+        public override bool Equals(object obj) => obj is RuleTarget other && Equals(other);
+        public override int GetHashCode() => ((int)Kind << 24) ^ Index;
+        public override string ToString() => $"{Kind} {Index}";
+    }
+
+    /// <summary>A set of rules: a range of conditional rules, then, for an Entry only, its fallback.</summary>
     [Serializable]
     internal struct RuleSet
     {
@@ -14,22 +43,24 @@ namespace MyGameDevTools.StateMachine
         public int Count;
 
         /// <summary>
-        /// The state Entry's <c>Always</c> rule leads to, taken only when no conditional rule passes;
-        /// <see cref="StateInfo.None"/> for every other state, which has none.
+        /// Where an Entry's <c>Always</c> rule leads, taken only when no conditional rule passes;
+        /// <see cref="RuleTarget.IsNone"/> for every other set, which has none.
         /// </summary>
-        public int Fallback;
+        public RuleTarget Fallback;
 
         /// <summary>The authored transition the fallback belongs to, for live highlighting.</summary>
         public Hash128 FallbackTransitionId;
 
-        public static RuleSet Empty => new RuleSet { First = 0, Count = 0, Fallback = StateInfo.None };
+        public bool HasFallback => !Fallback.IsNone;
+
+        public static RuleSet Empty => new RuleSet { First = 0, Count = 0, Fallback = RuleTarget.None };
     }
 
     /// <summary>One transition rule: where it leads, and the root of its condition tree.</summary>
     [Serializable]
     internal struct CompiledRule
     {
-        public int Target;
+        public RuleTarget Target;
         public int Root;
 
         /// <summary>Only meaningful for Any State rules: whether the rule may re-enter the state that is already active.</summary>
@@ -49,6 +80,12 @@ namespace MyGameDevTools.StateMachine
 
         /// <summary>The built-in When Done condition: passes once the active state's <c>IsDone</c> does.</summary>
         WhenDone,
+
+        /// <summary>Passes while a sub-machine is being left through the exit at index <see cref="ConditionNode.Leaf"/>.</summary>
+        ExitedVia,
+
+        /// <summary>How long a sub-machine has been active, compared like <see cref="TicksInState"/>; reads tick leaf <see cref="ConditionNode.Leaf"/>.</summary>
+        TicksInSubMachine,
     }
 
     /// <summary>
@@ -68,6 +105,9 @@ namespace MyGameDevTools.StateMachine
 
         /// <summary>The value leaf whose getter supplies the operand. Only that leaf's name and kind are used.</summary>
         public int ValueLeaf;
+
+        /// <summary>For a <see cref="ConditionNodeKind.TicksInSubMachine"/> leaf, the sub-machine whose time it reads.</summary>
+        public int SubMachine;
     }
 
     /// <summary>How a value leaf compares a context value with its operand. Mirrors Graph Toolkit's comparisons.</summary>
@@ -109,5 +149,49 @@ namespace MyGameDevTools.StateMachine
 
         /// <summary>For a <see cref="ConditionNodeKind.Condition"/> leaf, the index in the asset's condition array; for a <see cref="ConditionNodeKind.Value"/> leaf, in its value array.</summary>
         public int Leaf;
+    }
+
+    /// <summary>
+    /// A sub-machine: a Graph Toolkit subgraph state and the state machine inside it. Index 0 is the root machine,
+    /// which has no parent, no box and no exits.
+    /// </summary>
+    [Serializable]
+    internal struct CompiledSubMachine
+    {
+        /// <summary>The box's title on its parent's canvas. Empty for the root.</summary>
+        public string Name;
+
+        /// <summary>The ID of the box on its parent's canvas, for live highlighting. Default for the root.</summary>
+        public Hash128 StateId;
+
+        /// <summary>The enclosing sub-machine, or <see cref="StateInfo.None"/> for the root.</summary>
+        public int Parent;
+
+        /// <summary>The range of the asset's path array listing this sub-machine's ancestors, root first, ending with itself.</summary>
+        public int PathFirst;
+        public int PathCount;
+
+        /// <summary>Its Entry's rules, checked whenever a transition leads into it.</summary>
+        public RuleSet Entry;
+
+        /// <summary>Its Any State's rules, checked while any state inside it is active.</summary>
+        public RuleSet AnyState;
+
+        /// <summary>The conditional rules drawn from its box without Exited Via: checked while any state inside it is active.</summary>
+        public RuleSet Edges;
+
+        /// <summary>The rules drawn from its box with Exited Via: checked when one of its exits is reached, plain routes last.</summary>
+        public RuleSet Routes;
+
+        /// <summary>Nesting depth: 0 for the root.</summary>
+        public int Depth => PathCount - 1;
+    }
+
+    /// <summary>A named Exit node inside a sub-machine.</summary>
+    [Serializable]
+    internal struct CompiledExit
+    {
+        public string Name;
+        public int SubMachine;
     }
 }

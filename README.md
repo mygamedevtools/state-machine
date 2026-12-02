@@ -185,13 +185,16 @@ object Unity can't serialize.
 
 Each fixed step, for each machine:
 
-1. **At most one transition.** The runner checks, in this order:
-   - every **Any State** transition;
+1. **At most one transition.** The runner checks, from the most general to the most specific:
+   - every **Any State** transition on the root canvas;
+   - for each [sub-machine](#sub-machines) around the active state, outermost first: the transitions drawn from
+     its box, then its own Any State;
    - the active state's own transitions, in the order they were created.
 
    The first rule that passes fires: its true conditions get `OnTaken`, the old state gets `OnExit`, the new
    state gets `OnEnter`.
-2. **The active state's `OnTick`**, for the state now active.
+2. **`OnTick`** for the hooks of the sub-machines around the active state, outermost first, then for the active
+   state.
 
 A state always gets one `OnTick` before it can be left, so no state is ever entered and exited without
 running. That includes the initial state: the first tick after `Start` only runs it.
@@ -204,7 +207,7 @@ own `OnTick` takes effect one tick later, 20 ms at 50 Hz.
 
 **Entry** picks the initial state. Its transitions are checked once, when the machine starts, the same way as
 any other state's. So `Entry → Dying: Is Dead` before `Entry → Moving: Always` works as you'd expect. A graph
-has exactly one Entry, and it needs exactly one Always transition.
+has exactly one Entry, and so does each [sub-machine](#sub-machines); each needs exactly one Always transition.
 
 **Any State** transitions can fire from whichever state is active, and are checked before that state's own. By
 default they never re-enter the state that is already active, so a death transition doesn't restart death every
@@ -246,6 +249,86 @@ no longer an int, and one your context values don't declare (see [Context values
 
 **An empty rule never fires.** Graph Toolkit already warns about a transition with no conditions, and the
 runtime agrees: an unfinished rule is not "always".
+
+## Sub-machines
+
+A sub-machine is a box on the canvas with a state machine inside it: Graph Toolkit's subgraph state. Use one when
+several states share transitions or setup, such as a climb with its grab, hang and climb-over: what applies to
+the whole climb is drawn once, on the box, and the climb's wind-down lives in one place.
+
+Turn sub-machines on in the graph's declaration, then use the canvas menu's **Create Local Subgraph**, or select
+states and press Ctrl/Cmd+Shift+L:
+
+```csharp
+[Serializable, StateMachine("charfsm", StateMachineOptions.SupportsSubgraphs)]
+class CharacterFsm : StateMachineGraph<CharacterContext> { }
+```
+
+Converting from a selection keeps the transitions that crossed its edge, but attaches them to the box, which
+changes what they mean. Check each one: an incoming transition now enters through the sub-machine's Entry, and an
+outgoing one now fires from every state inside (see below).
+
+Inside a sub-machine:
+
+- **Entry** (required) picks where it starts, the same way the root Entry does, with an Always fallback. Its
+  rules choose where a caller lands, for example by reading a context value: entering Climb at the top edge starts
+  in Descend, anywhere else in Grab.
+- **Any State** (optional) applies only to the states inside this sub-machine.
+- **Exit** leaves the sub-machine. Rename Exit nodes to tell them apart, such as **Top** and **Drop**. Exits are
+  red, with an arrow leaving a bracket; the box itself is teal on its parent's canvas.
+
+On the parent canvas, transitions drawn from the box mean:
+
+- **A conditional rule fires from any state inside the sub-machine.** It's an Any State scoped to the box, drawn
+  where its target is visible: `Ground → Drown: Deep Water` applies whether the character is walking, approaching
+  a ledge or waiting at an edge.
+- **A rule with Exited Via** routes an exit: it's taken when the sub-machine reaches that Exit, and is never
+  checked otherwise. Add it from the Add Condition menu, which lists the box's exits under **Exited Via**, and change
+  the exit from the dropdown in its row. It follows the Exit by ID, so renaming the Exit keeps its routes attached. Every exit needs one whose only condition is Exited Via, such as
+  `Climb → Ground: Exited Via "Top"` and `Climb → Drop: Exited Via "Drop"`: where that exit leads. A route that
+  tests more, such as `Exited Via "Drop"` AND `Over Water`, is checked first, wherever it was drawn, and the plain
+  one is the default.
+- **When Done can't be used on a box.** A box's rules fire from whichever state is active inside, so When Done
+  would fire as soon as that one finished, Grab before the climb even reached Hang. A sub-machine is finished when
+  its states lead to an Exit.
+
+A transition into a box continues through its Entry, and a transition into an Exit continues through the box's
+routes, in the same tick: the whole chain is one transition, ending in a state, and its conditions all get
+`OnTaken` once it's resolved. Sub-machines nest, and a box's transition can lead to an Exit on its own canvas, so
+`Ledge → Drop` inside Climb can leave Ledge and Climb in one go.
+
+**Hooks.** Code that belongs to the whole sub-machine goes on a custom Entry. Derive from `Entry` and implement
+`IStateBuilder`; the runtime state it builds gets `OnEnter` when a transition crosses into the sub-machine,
+`OnTick` and `OnFrame` while any state inside it is active, and `OnExit` when a transition leaves it:
+
+```csharp
+[Serializable, State("Climb", StateMachineStyle.EntryIcon, "Climb Entry")]
+public sealed class ClimbEntry : Entry, IStateBuilder<CharacterContext>
+{
+    public RuntimeState<CharacterContext> Build() => new ClimbHooks();
+}
+
+[Serializable]
+public sealed class ClimbHooks : RuntimeState<CharacterContext>
+{
+    public override void OnExit(CharacterContext c, in StateInfo info) => c.Climb.End(); // however the climb is left
+}
+```
+
+Leaving, the state's `OnExit` runs first, then the hooks of each sub-machine being left, innermost first. Entering,
+the hooks of each sub-machine being entered run outermost first, then the state's `OnEnter`. Moving between states
+inside a sub-machine runs no hooks. In hooks, `info.Previous` and `info.Next` are the states at either end of the
+transition, and `info.TicksInState` counts time in the sub-machine. A custom Entry on the root canvas gives the
+whole machine hooks, from `Start` to `Stop`. Give a custom Entry its own `[State]` attribute, as above, so the Add
+menu lists it by its own name.
+
+**Ticks In Sub-Machine** counts how long a sub-machine has been active, without resetting as its states change: on
+a box's transition or its Any State, that sub-machine's time; on a state's own transition, the time of the
+sub-machine it sits in. In code, `machine.IsInSubMachine(asset.IndexOfSubMachine("Climb"))` tells whether the
+character is climbing, and `asset.GetStatePath(state)` names a state with its sub-machines, such as
+`Climb › Ledge › Hang`.
+
+Sub-machines stored in another graph file aren't supported yet: unpack them to local subgraphs.
 
 ## Context values
 
@@ -369,10 +452,16 @@ each other. When fixed-input is installed, an extra assembly compiles itself in 
 
 **In the graph.** Validation runs on every edit and puts a marker on the state or transition concerned:
 
-- no Entry, or more than one;
-- an Entry without an Always transition, or with more than one;
-- an Always transition anywhere but Entry;
-- a When Done transition on Entry;
+- no Entry, or more than one, on the root canvas or in a sub-machine;
+- an Entry without an Always transition, with more than one, or leading straight to an Exit;
+- an Always transition anywhere but an Entry;
+- a When Done transition on an Entry or on a sub-machine's box;
+- an Exit on the root canvas, two Exits with one title in a sub-machine (a warning), or an Exit nothing is sure to
+  lead on from: its box has no
+  transition whose only condition is Exited Via naming it, or has two, of which only the first is ever taken;
+- Exited Via with no Exit picked, naming a deleted Exit or another box's, or used anywhere but on a box's
+  transition;
+- Ticks In Sub-Machine on an Entry, where the sub-machine hasn't started;
 - an empty rule, which never fires;
 - Always mixed with other conditions in one rule;
 - a state or condition that doesn't build for the graph's context;
@@ -401,6 +490,13 @@ neither, which stays until something happens, shows scrolling stripes instead. E
 for a moment after a state is entered, when the transition just taken is drawn bold in amber with a pulse running
 along it. The state just left and the transition taken into it turn tomato and fade out over a second.
 
+In a [sub-machine](#sub-machines), a transition that went through Entry or Exit nodes lights up every one of them,
+on whichever canvas they're drawn. While the window shows a canvas the active state isn't on, such as the root
+while the character is inside Climb, the box of the sub-machine it's in gets the outline instead, with the
+scrolling stripes, since a sub-machine has no length of its own, and a line under its title naming where inside
+the character is, such as `▸ Hang`. Moving between states inside keeps the box marked; leaving it fades the box
+out in tomato, as for a state.
+
 When a state becomes active out of view, the canvas pans to center it, at the same zoom, like the Animator window.
 It only moves when the active state changes, so you can pan around freely while a state is held.
 
@@ -409,7 +505,7 @@ and on from the canvas menu, and the following too.
 
 The Blackboard in the graph window only shows each variable's default; Graph Toolkit has no way to show a running
 machine's values. Those are on the host instead: in play mode, every `StateMachineHost` inspector has an **Info**
-section with the active state, its ticks in state, and each context value as the graph's conditions see it, enums
+section with the active state with the sub-machines around it, its ticks in state, and each context value as the graph's conditions see it, enums
 by name. It refreshes ten times a second and only reads. A host with its own custom editor replaces it.
 
 ## Performance
@@ -418,6 +514,10 @@ A thousand machines, each checking about six conditions per tick, cost 0.13 ms p
 under 1% of a 20 ms step, and allocate nothing. That measurement includes the overlap checks, which compile out
 of release builds. Everything heavy lives in the shared asset; each machine costs one small runner. Measured
 with the package's performance test in the Unity 6000.7.0b9 editor on an Apple M5 Pro; player builds haven't been measured.
+
+Sub-machines cost little: the same machine with every state two sub-machines deep, each with hooks, measured up to
+about a quarter slower than the flat one in the same session, and still allocates nothing. A machine without
+sub-machines runs the same loops as before.
 
 Past ten thousand machines, the answer is ECS with Burst and unmanaged states: a different runtime, out of
 scope here.
@@ -479,6 +579,9 @@ These are in Graph Toolkit, not this package:
   (`PublicDatabaseProviderImp.get_AvailableVariableTypes`), seen on the first window opened after the Editor
   starts and while an asset is being imported. The window works anyway, and reopening it is clean.
 - A state title set from code isn't saved. Titles renamed in the graph are.
+- Saving a graph that has a sub-machine logs "The type … SubgraphStateModelImp is being serialized by
+  [SerializeReference], but is missing the [Serializable] attribute". The graph saves and loads correctly.
+- There's no public API to create a sub-machine from code; authors create them in the window.
 - Saving a graph writes each Blackboard variable's type with CoreCLR's assembly name, such as `System.Int32,
   System.Private.CoreLib`. On every script reload, the toolkit's `GraphObjectStartupMigrator` rewrites graph files
   on disk to Mono's name, `System.Int32, mscorlib`. Both forms load the same type. Commit graphs in the `mscorlib`

@@ -34,9 +34,18 @@ namespace MyGameDevTools.StateMachine.Tests
         }
 
         [Test]
-        public void AThousandCharacters_TickWithinBudget_AndAllocateNothing()
+        public void AThousandCharacters_TickWithinBudget_AndAllocateNothing() => Measure(BuildCharacterLikeMachine(nested: false), "flat");
+
+        /// <summary>
+        /// The same machine with every state two sub-machines deep, each with hooks, and the Any State interrupts on the
+        /// Any State inside: what nesting itself costs per tick.
+        /// </summary>
+        [Test]
+        public void AThousandCharacters_TwoSubMachinesDeep_TickWithinBudget_AndAllocateNothing() => Measure(BuildCharacterLikeMachine(nested: true), "two sub-machines deep");
+
+        void Measure(StateMachineAsset asset, string shape)
         {
-            _asset = BuildCharacterLikeMachine();
+            _asset = asset;
             var random = new Random(1234);
             for (int i = 0; i < Characters; i++)
             {
@@ -63,7 +72,7 @@ namespace MyGameDevTools.StateMachine.Tests
             stopwatch.Stop();
 
             double perTick = stopwatch.Elapsed.TotalMilliseconds / MeasuredTicks;
-            Debug.Log($"[StateMachine] {Characters} characters: {perTick:F3} ms per tick, {perTick * 1000.0 / Characters:F2} µs per character " +
+            Debug.Log($"[StateMachine] {Characters} characters, {shape}: {perTick:F3} ms per tick, {perTick * 1000.0 / Characters:F2} µs per character " +
                       $"({PerfCondition.Evaluations / (double)MeasuredTicks / Characters:F1} condition checks per character per tick).");
             Assert.Less(perTick, CeilingMillisecondsPerTick);
         }
@@ -72,21 +81,42 @@ namespace MyGameDevTools.StateMachine.Tests
         /// Six states shaped like a character's: two Any State interrupts, three to five conditional rules per state
         /// with two to three conditions each, and fallbacks, so each tick checks roughly five to ten conditions.
         /// </summary>
-        static StateMachineAsset BuildCharacterLikeMachine()
+        static StateMachineAsset BuildCharacterLikeMachine(bool nested)
         {
             var b = new StateMachineAssetBuilder();
-            int idle = b.AddState("Idle", new PerfState());
-            int moving = b.AddState("Moving", new PerfState());
-            int attacking = b.AddState("Attacking", new PerfState());
-            int evading = b.AddState("Evading", new PerfState());
-            int stagger = b.AddState("Stagger", new PerfState());
-            int dead = b.AddState("Dead", new PerfState());
+            int inner = StateMachineAssetBuilder.Root;
+            int outer = StateMachineAssetBuilder.Root;
+            if (nested)
+            {
+                outer = b.AddSubMachine("Body");
+                b.SetHooks(outer, new PerfState());
+                inner = b.AddSubMachine("Character", outer);
+                b.SetHooks(inner, new PerfState());
+            }
+
+            int idle = b.AddState("Idle", new PerfState(), subMachine: inner);
+            int moving = b.AddState("Moving", new PerfState(), subMachine: inner);
+            int attacking = b.AddState("Attacking", new PerfState(), subMachine: inner);
+            int evading = b.AddState("Evading", new PerfState(), subMachine: inner);
+            int stagger = b.AddState("Stagger", new PerfState(), subMachine: inner);
+            int dead = b.AddState("Dead", new PerfState(), subMachine: inner);
 
             int C(int period, int phase) => b.Condition(new PerfCondition { Period = period, Phase = phase });
 
-            b.SetFallback(StateMachineAssetBuilder.Entry, idle);
-            b.AddRule(StateMachineAssetBuilder.AnyState, dead, b.And(b.Condition(new DeadCondition())));
-            b.AddRule(StateMachineAssetBuilder.AnyState, stagger, b.And(C(97, 3), C(2, 1)), canTransitionToSelf: true);
+            if (nested)
+            {
+                b.SetFallback(RuleSource.EntryOf(StateMachineAssetBuilder.Root), RuleTarget.SubMachine(outer));
+                b.SetFallback(RuleSource.EntryOf(outer), RuleTarget.SubMachine(inner));
+                b.SetFallback(RuleSource.EntryOf(inner), RuleTarget.State(idle));
+            }
+            else
+            {
+                b.SetFallback(StateMachineAssetBuilder.Entry, idle);
+            }
+
+            // Nested, the interrupts sit on the Any State inside Character, the canvas their targets are on.
+            b.AddRule(RuleSource.AnyStateOf(inner), RuleTarget.State(dead), b.And(b.Condition(new DeadCondition())));
+            b.AddRule(RuleSource.AnyStateOf(inner), RuleTarget.State(stagger), b.And(C(97, 3), C(2, 1)), canTransitionToSelf: true);
 
             b.AddRule(idle, attacking, b.And(C(7, 0), C(3, 1)));
             b.AddRule(idle, evading, b.And(C(11, 2), C(5, 0), C(2, 0)));

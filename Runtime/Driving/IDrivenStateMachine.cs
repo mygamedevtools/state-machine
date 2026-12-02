@@ -18,6 +18,11 @@ namespace MyGameDevTools.StateMachine
 
         UnityEngine.Hash128 LastTransitionId { get; }
 
+        /// <summary>How many authored transitions the last transition went through: more than one when it crossed Entry or Exit nodes.</summary>
+        int LastTransitionCount { get; }
+
+        UnityEngine.Hash128 GetLastTransitionId(int index);
+
         /// <summary>The context, for editor tooling that reads its values without knowing its type.</summary>
         object Context { get; }
 
