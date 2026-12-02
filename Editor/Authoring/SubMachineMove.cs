@@ -31,6 +31,12 @@ namespace MyGameDevTools.StateMachine.Editor
     }
 
     /// <summary>The steps of <see cref="StateMachineAuthoring.MoveIntoSubMachine"/>, around the toolkit's own "Create Local Subgraph" from a selection.</summary>
+    /// <remarks>
+    /// The toolkit's move doesn't keep a state's transition order, which is their priority: it sorts a moved state's
+    /// transitions by target, drops a second transition between the same two states, and appends a transition into
+    /// the box to the end of its caller's list. So the mover records every order first, and redraws what the move
+    /// changed.
+    /// </remarks>
     sealed class SubMachineMover
     {
         const float Spacing = 280f;
@@ -40,14 +46,41 @@ namespace MyGameDevTools.StateMachine.Editor
         readonly HashSet<IState> _movedSet;
         readonly List<string> _notes = new List<string>();
 
+        /// <summary>Per moved state, its outgoing transitions in their order.</summary>
+        readonly List<List<Way>> _ways = new List<List<Way>>();
+
         /// <summary>Per target outside, the Exit its transitions now lead to, in the order they were made.</summary>
         readonly List<(IState Target, Exit Exit)> _exits = new List<(IState, Exit)>();
+
+        /// <summary>
+        /// Exits that only carry a second transition between the same two states through the move, which the toolkit
+        /// would otherwise drop. They're removed inside once the transition is back on its target.
+        /// </summary>
+        readonly List<Exit> _carriers = new List<Exit>();
 
         /// <summary>Transitions from outside into a moved state: where a caller came from, and which moved state it led to.</summary>
         readonly List<(IState From, int Moved)> _incoming = new List<(IState, int)>();
 
+        /// <summary>Per state outside that leads into the moved ones, which of its transitions, in order, led in.</summary>
+        readonly List<(IState From, List<bool> LedIn)> _callers = new List<(IState, List<bool>)>();
+
         /// <summary>Every variable condition, and Ticks In State vs Variable, on a transition that moves inside, by where it sits.</summary>
         readonly List<Binding> _bindings = new List<Binding>();
+
+        /// <summary>One outgoing transition of a moved state.</summary>
+        sealed class Way
+        {
+            public ITransition Original;
+
+            /// <summary>False for a transition into Entry or Any State, which the move leaves to the toolkit.</summary>
+            public bool Moves;
+
+            /// <summary>Where it ends up, in the selection: the moved state it led to, or the Exit for its target outside.</summary>
+            public State Final;
+
+            /// <summary>Where it leads during the move: <see cref="Final"/>, or a carrier Exit when the state already leads there.</summary>
+            public State During;
+        }
 
         sealed class Binding
         {
@@ -60,6 +93,19 @@ namespace MyGameDevTools.StateMachine.Editor
             public object Operand;
             public ConditionComparison Comparison;
             public bool TicksVsVariable;
+        }
+
+        /// <summary>A transition as it should be drawn: where it leads, and its rules in order.</summary>
+        readonly struct Drawn
+        {
+            public readonly IState To;
+            public readonly IReadOnlyList<ITransitionRule> Rules;
+
+            public Drawn(IState to, IReadOnlyList<ITransitionRule> rules)
+            {
+                To = to;
+                Rules = rules;
+            }
         }
 
         SubMachineMover(Unity.GraphToolkit.Editor.StateMachine parent, List<State> moved)
@@ -101,74 +147,140 @@ namespace MyGameDevTools.StateMachine.Editor
 
         SubMachineMove Run(string name, Vector2 position)
         {
+            // Everything that can fail on the package's side happens before the first edit.
+            GraphToolkitInternals.RequireSubMachineFromStates();
+            RecordWays();
+            RecordCallers();
+            RecordBindings();
+
             _parent.UndoBeginRecordStateMachine($"Prepare {name}");
-            LeadOutgoingToExits();
-            _parent.UndoEndRecordStateMachine();
+            try
+            {
+                LeadOutgoingToExits();
+            }
+            finally
+            {
+                _parent.UndoEndRecordStateMachine();
+            }
 
-            List<State> selection = _moved.Concat(_exits.Select(e => (State)e.Exit)).ToList();
-            RecordIncoming();
-            RecordBindings(selection);
-
+            List<State> selection = _moved.Concat(_exits.Select(e => (State)e.Exit)).Concat(_carriers).ToList();
             var before = new HashSet<IState>(_parent.GetStates());
             _parent.UndoBeginRecordStateMachine($"Move into {name}");
-            GraphToolkitInternals.CreateSubMachineFromStates(_parent, selection, name, position);
-            _parent.UndoEndRecordStateMachine();
+            try
+            {
+                GraphToolkitInternals.CreateSubMachineFromStates(_parent, selection, name, position);
+            }
+            finally
+            {
+                _parent.UndoEndRecordStateMachine();
+            }
 
             IState box = _parent.GetStates().Single(s => s is ISubgraphState && !before.Contains(s));
             var inside = (StateMachineGraph)((ISubgraphState)box).GetSubgraphAsStateMachine();
             List<IState> moved = MatchMoved(inside, selection);
+            List<List<Drawn>> order = InsideOrder(moved, selection);
 
             inside.UndoBeginRecordStateMachine($"Set up {name}");
-            for (int i = _moved.Count; i < selection.Count; i++)
-                ((Exit)moved[i]).Rename(_exits[i - _moved.Count].Target.Title); // the move numbers titles again
-            Rebind(inside, moved);
-            AddEntry(inside, moved);
-            inside.UndoEndRecordStateMachine();
+            try
+            {
+                for (int i = 0; i < _exits.Count; i++)
+                    ((Exit)moved[_moved.Count + i]).Rename(_exits[i].Target.Title); // the move numbers titles again
+                for (int s = 0; s < _moved.Count; s++)
+                    Redraw(inside, moved[s], order[s]);
+                foreach (IState carrier in moved.Skip(_moved.Count + _exits.Count))
+                    inside.RemoveState(carrier);
+                Rebind(inside, moved);
+                AddEntry(inside, moved);
+            }
+            finally
+            {
+                inside.UndoEndRecordStateMachine();
+            }
 
             _parent.UndoBeginRecordStateMachine($"Route {name}");
-            foreach ((IState target, Exit exit) in _exits)
+            try
             {
-                ITransition route = _parent.Connect(box, target);
-                ((IGroupCondition)route.GetRule(0).RootCondition).Add(new ExitedViaCondition { Value = moved[selection.IndexOf(exit)].ID });
+                KeepCallersOrder(box);
+                foreach ((IState target, Exit exit) in _exits)
+                {
+                    ITransition route = _parent.Connect(box, target);
+                    ((IGroupCondition)route.GetRule(0).RootCondition).Add(new ExitedViaCondition { Value = moved[selection.IndexOf(exit)].ID });
+                }
             }
-            _parent.UndoEndRecordStateMachine();
+            finally
+            {
+                _parent.UndoEndRecordStateMachine();
+            }
 
             return new SubMachineMove(box, inside, moved.Take(_moved.Count).ToList(), _notes);
+        }
+
+        void RecordWays()
+        {
+            foreach (State state in _moved)
+            {
+                var ways = new List<Way>();
+                foreach (ITransition transition in state.GetOutgoingTransitions())
+                {
+                    IState target = transition.ToState;
+                    ways.Add(new Way { Original = transition, Moves = target != null && !(target is Entry) && !(target is AnyState) }); // never entered, and already reported
+                }
+
+                _ways.Add(ways);
+            }
+        }
+
+        void RecordCallers()
+        {
+            foreach (IState state in _parent.GetStates())
+            {
+                if (_movedSet.Contains(state))
+                    continue;
+
+                var ledIn = new List<bool>();
+                foreach (ITransition transition in state.GetOutgoingTransitions())
+                {
+                    bool into = transition.ToState is State target && _movedSet.Contains(target);
+                    ledIn.Add(into);
+                    if (into)
+                        _incoming.Add((state, _moved.IndexOf((State)transition.ToState)));
+                }
+
+                if (ledIn.Contains(true))
+                    _callers.Add((state, ledIn));
+            }
         }
 
         /// <summary>
         /// Each transition from a moved state to one outside is redrawn to an Exit for its target, rules and all, so
         /// it moves inside with the states and keeps firing from the state it was drawn from. The box then routes
         /// each Exit to its target. Left to the toolkit, these transitions would attach to the box and fire from
-        /// every state inside.
+        /// every state inside. A second transition to the same state, or to the same Exit, is carried through the
+        /// move on an Exit of its own, which the toolkit keeps.
         /// </summary>
         void LeadOutgoingToExits()
         {
-            foreach (State state in _moved)
+            for (int s = 0; s < _moved.Count; s++)
             {
-                var targets = new List<IState>();
-                foreach (ITransition transition in state.GetOutgoingTransitions().ToList())
+                State state = _moved[s];
+                var led = new HashSet<IState>();
+                var drawn = new List<Drawn>();
+                foreach (Way way in _ways[s])
                 {
-                    IState target = transition.ToState;
-                    if (target == null || _movedSet.Contains(target))
+                    List<ITransitionRule> rules = way.Original.GetRules().ToList();
+                    if (!way.Moves)
+                    {
+                        drawn.Add(new Drawn(way.Original.ToState, rules));
                         continue;
-                    if (target is Entry || target is AnyState)
-                        continue; // never entered, and already reported
+                    }
 
-                    Exit exit = ExitFor(target, state);
-                    ITransition redrawn = _parent.Connect(state, exit);
-                    ITransitionRule placeholder = redrawn.GetRule(0);
-                    List<ITransitionRule> rules = transition.GetRules().ToList();
-                    transition.AddRule(); // the toolkit won't move a transition's last rule; the old transition goes anyway
-                    foreach (ITransitionRule rule in rules)
-                        redrawn.AddRule(rule); // moves the rule, conditions and all
-                    redrawn.RemoveRule(placeholder);
-                    if (!targets.Contains(target))
-                        targets.Add(target);
+                    IState target = way.Original.ToState;
+                    way.Final = _movedSet.Contains(target) ? (State)target : ExitFor(target, state);
+                    way.During = led.Add(way.Final) ? way.Final : Carrier(state);
+                    drawn.Add(new Drawn(way.During, rules));
                 }
 
-                foreach (IState target in targets)
-                    _parent.Disconnect(state, target);
+                Redraw(_parent, state, drawn);
             }
         }
 
@@ -185,35 +297,25 @@ namespace MyGameDevTools.StateMachine.Editor
             return created;
         }
 
-        void RecordIncoming()
+        Exit Carrier(State near)
         {
-            foreach (IState state in _parent.GetStates())
-            {
-                if (_movedSet.Contains(state))
-                    continue;
-                foreach (ITransition transition in state.GetOutgoingTransitions())
-                {
-                    if (transition.ToState is State target && _movedSet.Contains(target))
-                        _incoming.Add((state, _moved.IndexOf(target)));
-                }
-            }
+            var carrier = new Exit { Position = near.Position + new Vector2(Spacing, Spacing * 0.5f) };
+            _parent.AddState(carrier);
+            _carriers.Add(carrier);
+            return carrier;
         }
 
-        /// <summary>The transitions of <paramref name="state"/> that stay inside the selection, in the order the move keeps.</summary>
-        static List<ITransition> InnerTransitions(IState state, ICollection<IState> selection) =>
-            state.GetOutgoingTransitions().Where(t => t.ToState != null && selection.Contains(t.ToState)).ToList();
-
-        void RecordBindings(List<State> selection)
+        void RecordBindings()
         {
-            var set = new HashSet<IState>(selection);
-            for (int s = 0; s < selection.Count; s++)
+            for (int s = 0; s < _moved.Count; s++)
             {
-                List<ITransition> transitions = InnerTransitions(selection[s], set);
-                for (int t = 0; t < transitions.Count; t++)
+                List<Way> ways = _ways[s].Where(w => w.Moves).ToList();
+                for (int t = 0; t < ways.Count; t++)
                 {
-                    for (int r = 0; r < transitions[t].RuleCount; r++)
+                    ITransition transition = ways[t].Original;
+                    for (int r = 0; r < transition.RuleCount; r++)
                     {
-                        if (transitions[t].GetRule(r).RootCondition is IGroupCondition root)
+                        if (transition.GetRule(r).RootCondition is IGroupCondition root)
                             RecordBindings(root, new List<int>(), s, t, r);
                     }
                 }
@@ -250,6 +352,10 @@ namespace MyGameDevTools.StateMachine.Editor
             }
         }
 
+        const string MovedDifferently =
+            "Graph Toolkit moved the states into the sub-machine differently than the package expects, so it can't finish the move. " +
+            "Undo, and report it with your Unity version.";
+
         /// <summary>The moved states inside the box, matched to the selection. The toolkit keeps their order; this checks it did.</summary>
         static List<IState> MatchMoved(StateMachineGraph inside, List<State> selection)
         {
@@ -259,26 +365,147 @@ namespace MyGameDevTools.StateMachine.Editor
                 same = states[i].GetType() == selection[i].GetType() && (states[i] is Exit || states[i].Title == selection[i].Title);
 
             if (!same)
-                throw new InvalidOperationException(
-                    "Graph Toolkit moved the states into the sub-machine differently than the package expects, so it can't finish the move. " +
-                    "Undo, and report it with your Unity version.");
+                throw new InvalidOperationException(MovedDifferently);
             return states;
+        }
+
+        /// <summary>
+        /// Each moved state's transitions inside, in the order they had: the move left one transition per target,
+        /// sorted by target, and this checks it did before anything inside changes.
+        /// </summary>
+        List<List<Drawn>> InsideOrder(List<IState> moved, List<State> selection)
+        {
+            var order = new List<List<Drawn>>();
+            for (int s = 0; s < _moved.Count; s++)
+            {
+                List<ITransition> inside = moved[s].GetOutgoingTransitions().ToList();
+                List<Way> ways = _ways[s].Where(w => w.Moves).ToList();
+                if (inside.Count != ways.Count)
+                    throw new InvalidOperationException(MovedDifferently);
+
+                var drawn = new List<Drawn>();
+                foreach (Way way in ways)
+                {
+                    IState during = moved[selection.IndexOf(way.During)];
+                    List<ITransition> carried = inside.Where(t => t.ToState == during).ToList();
+                    if (carried.Count != 1)
+                        throw new InvalidOperationException(MovedDifferently);
+                    drawn.Add(new Drawn(moved[selection.IndexOf(way.Final)], carried[0].GetRules().ToList()));
+                }
+
+                order.Add(drawn);
+            }
+
+            return order;
+        }
+
+        /// <summary>
+        /// The move appends each transition into the box to its caller's list. This puts each back where the
+        /// transition it replaced was, so a caller tries its ways in the order it did.
+        /// </summary>
+        void KeepCallersOrder(IState box)
+        {
+            foreach ((IState from, List<bool> ledIn) in _callers)
+            {
+                List<ITransition> current = from.GetOutgoingTransitions().ToList();
+                var intoBox = new Queue<ITransition>(current.Where(t => t.ToState == box));
+                var elsewhere = new Queue<ITransition>(current.Where(t => t.ToState != box));
+                if (intoBox.Count != ledIn.Count(i => i) || elsewhere.Count != ledIn.Count(i => !i))
+                {
+                    _notes.Add($"'{Describe(from)}' has a different set of transitions after the move than before, so its order wasn't restored. Check the order of its transitions.");
+                    continue;
+                }
+
+                var drawn = new List<Drawn>();
+                foreach (bool into in ledIn)
+                {
+                    ITransition transition = into ? intoBox.Dequeue() : elsewhere.Dequeue();
+                    drawn.Add(new Drawn(transition.ToState, transition.GetRules().ToList()));
+                }
+
+                Redraw(_parent, from, drawn);
+            }
+        }
+
+        /// <summary>
+        /// Redraws the transitions of <paramref name="from"/> so they come in the order of <paramref name="wanted"/>,
+        /// each with its rules. Every rule in <paramref name="wanted"/> must be on one of its transitions.
+        /// </summary>
+        /// <remarks>
+        /// Graph Toolkit only appends a transition, and its Disconnect removes every transition between the two
+        /// states, so everything from the first transition out of place is redrawn: the rules are parked on a
+        /// transition to a temporary Exit, the old transitions go, and new ones are drawn in order. The rules move,
+        /// so they keep their conditions and IDs. The transitions get new IDs.
+        /// </remarks>
+        static void Redraw(Unity.GraphToolkit.Editor.StateMachine canvas, IState from, IReadOnlyList<Drawn> wanted)
+        {
+            List<ITransition> current = from.GetOutgoingTransitions().ToList();
+            int keep = 0;
+            while (keep < current.Count && keep < wanted.Count && current[keep].ToState == wanted[keep].To && SameRules(current[keep], wanted[keep].Rules))
+                keep++;
+            if (keep == current.Count && keep == wanted.Count)
+                return;
+
+            // A transition that stays can't share its target with one redrawn: the redraw disconnects that pair.
+            while (keep > 0)
+            {
+                var redrawn = new HashSet<IState>(current.Skip(keep).Select(t => t.ToState));
+                int shared = current.FindIndex(0, keep, t => redrawn.Contains(t.ToState));
+                if (shared < 0)
+                    break;
+                keep = shared;
+            }
+
+            var holder = new Exit();
+            canvas.AddState(holder);
+            ITransition parked = canvas.Connect(from, holder); // its own first rule stays, so it's never emptied
+            foreach (ITransition transition in current.Skip(keep))
+                transition.AddRule(); // the toolkit won't move a transition's last rule; the transition goes anyway
+            foreach (Drawn drawn in wanted.Skip(keep))
+                foreach (ITransitionRule rule in drawn.Rules)
+                    parked.AddRule(rule);
+            foreach (IState to in current.Skip(keep).Select(t => t.ToState).Distinct().ToList())
+                canvas.Disconnect(from, to);
+
+            List<ITransitionRule> rules = parked.GetRules().Skip(1).ToList();
+            int next = 0;
+            foreach (Drawn drawn in wanted.Skip(keep))
+            {
+                ITransition transition = canvas.Connect(from, drawn.To);
+                ITransitionRule placeholder = transition.GetRule(0);
+                for (int i = 0; i < drawn.Rules.Count; i++)
+                    transition.AddRule(rules[next++]);
+                if (drawn.Rules.Count > 0)
+                    transition.RemoveRule(placeholder);
+            }
+
+            canvas.RemoveState(holder);
+        }
+
+        static bool SameRules(ITransition transition, IReadOnlyList<ITransitionRule> rules)
+        {
+            if (transition.RuleCount != rules.Count)
+                return false;
+            for (int i = 0; i < rules.Count; i++)
+                if (!transition.GetRule(i).ID.Equals(rules[i].ID))
+                    return false;
+            return true;
         }
 
         /// <summary>
         /// Each canvas has a Blackboard of its own, and the toolkit moves variable conditions without their variables.
         /// The sub-machine gets a variable of the same name and type for each, which binds to the same context value,
-        /// and the conditions are pointed at it.
+        /// and the conditions are pointed at it. It runs once each moved state's transitions are back in their order,
+        /// so a transition is where it was recorded.
         /// </summary>
         void Rebind(StateMachineGraph inside, List<IState> moved)
         {
-            var set = new HashSet<IState>(moved);
             foreach (Binding binding in _bindings)
             {
                 IVariable variable = inside.GetVariables().FirstOrDefault(v => v.Name == binding.Variable && v.DataType == binding.DataType)
                     ?? inside.CreateVariable(binding.Variable, binding.DataType, DefaultOf(binding.DataType), VariableKind.Local);
 
-                ITransitionRule rule = InnerTransitions(moved[binding.State], set)[binding.Transition].GetRule(binding.Rule);
+                ITransitionRule rule = moved[binding.State].GetOutgoingTransitions().ElementAt(binding.Transition).GetRule(binding.Rule);
                 var group = (IGroupCondition)rule.RootCondition;
                 for (int i = 0; i < binding.Path.Length - 1; i++)
                     group = (IGroupCondition)group.Get(binding.Path[i]);
