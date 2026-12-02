@@ -1,7 +1,7 @@
 {
   "version.label": {
-    "message": "0.4.x",
-    "description": "The label for version 0.4.0"
+    "message": "0.5.x",
+    "description": "The label for version 0.5.0"
   },
   "sidebar.documentationSidebar.category.Getting Started": {
     "message": "Começando",

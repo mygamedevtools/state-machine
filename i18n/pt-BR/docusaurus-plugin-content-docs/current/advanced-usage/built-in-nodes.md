@@ -1,17 +1,17 @@
 ---
 sidebar_position: 4
-description: Entry, Any State, Exit, Always, When Done, Exited Via, Ticks In State, Ticks In Sub-Machine e Ticks In State vs Variable.
+description: Entry, Any State, Exit, Always, When Done, Exited Via, Entered From, Ticks In State, Ticks In Sub-Machine e Ticks In State vs Variable.
 ---
 
 # Nós Nativos
 
-Todo grafo recebe três estados e seis condições do próprio pacote, qualquer que seja o seu tipo de contexto. Exit, Exited Via e Ticks In Sub-Machine pertencem às [submáquinas](./sub-machines.md).
+Todo grafo recebe três estados e sete condições do próprio pacote, qualquer que seja o seu tipo de contexto. Exit, Exited Via, Entered From e Ticks In Sub-Machine pertencem às [submáquinas](./sub-machines.md).
 
 ## Entry {/* #entry */}
 
 **Entry** escolhe o estado inicial. As suas transições são verificadas uma vez, quando a máquina inicia, do mesmo jeito que as de qualquer outro estado. Então `Entry → Dying: Is Dead` antes de `Entry → Moving: Always` funciona como você esperaria.
 
-Um grafo tem exatamente um Entry, e cada [submáquina](./sub-machines.md) também, onde ele escolhe onde quem chama cai. Cada um precisa de exatamente uma transição Always, para que sempre haja um estado em que começar.
+Um grafo tem exatamente um Entry, e cada [submáquina](./sub-machines.md) também, onde ele escolhe onde quem chama cai, por exemplo com [Entered From](#entered-from). Cada um precisa de exatamente uma transição Always, para que sempre haja um estado em que começar.
 
 Derive de Entry e implemente `IStateBuilder` para rodar código quando a sua máquina ou submáquina é entrada, faz tick e é deixada: veja [Código para a submáquina inteira](./sub-machines.md#code-for-the-whole-sub-machine).
 
@@ -76,6 +76,21 @@ Por padrão, `IsDone` é `Progress` chegar a 1, então um estado que não sobres
 * Ela segue a própria Exit, então renomear a Exit a mantém ligada. A validação marca uma sem saída escolhida, uma cuja saída foi deletada, e uma que escolhe a saída de outra caixa.
 
 Veja [Transições desenhadas a partir da caixa](./sub-machines.md#transitions-drawn-from-the-box).
+
+## Entered From {/* #entered-from */}
+
+**Entered From** passa quando a transição que entra em uma submáquina saiu do estado que ela escolhe. Ela só funciona no Entry de uma submáquina, onde encaminha quem chama pelo lugar de onde vem, sem precisar de um valor de contexto para diferenciá-los:
+
+| Regra | Significa |
+|---|---|
+| `Entry → Descend: Entered From Ledge` | Entrando a partir de Ledge, a escalada começa em Descend. |
+| `Entry → Grab: Always` | Entrando de qualquer outro lugar, ela começa em Grab. |
+
+* Ela nomeia o estado deixado mesmo através de Entries aninhados, então uma submáquina dentro de outra vê o estado fora das duas.
+* Adicione-a pelo menu **Add Condition**, que lista os estados fora da submáquina em **Entered From**, e mude o estado pelo dropdown na linha dela.
+* Ela segue o próprio estado, então renomear o estado a mantém ligada. A validação marca uma sem estado escolhido, uma cujo estado foi deletado, uma que escolhe um estado dentro da sua própria submáquina, e uma usada em qualquer lugar que não seja o Entry de uma submáquina. O Entry da raiz roda quando a máquina inicia, quando nenhum estado foi deixado.
+
+Veja [Onde quem chama cai](./sub-machines.md#where-a-caller-lands).
 
 ## Ticks In State {/* #ticks-in-state */}
 

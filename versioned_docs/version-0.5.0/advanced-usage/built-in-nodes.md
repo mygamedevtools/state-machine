@@ -1,17 +1,17 @@
 ---
 sidebar_position: 4
-description: Entry, Any State, Exit, Always, When Done, Exited Via, Ticks In State, Ticks In Sub-Machine and Ticks In State vs Variable.
+description: Entry, Any State, Exit, Always, When Done, Exited Via, Entered From, Ticks In State, Ticks In Sub-Machine and Ticks In State vs Variable.
 ---
 
 # Built-in Nodes
 
-Every graph is offered three states and six conditions of the package's own, whatever its context type. Exit, Exited Via and Ticks In Sub-Machine belong to [sub-machines](./sub-machines.md).
+Every graph is offered three states and seven conditions of the package's own, whatever its context type. Exit, Exited Via, Entered From and Ticks In Sub-Machine belong to [sub-machines](./sub-machines.md).
 
 ## Entry
 
 **Entry** picks the initial state. Its transitions are checked once, when the machine starts, the same way as any other state's. So `Entry → Dying: Is Dead` before `Entry → Moving: Always` works as you'd expect.
 
-A graph has exactly one Entry, and so does each [sub-machine](./sub-machines.md), where it picks where a caller lands. Each needs exactly one Always transition, so there's always a state to start in.
+A graph has exactly one Entry, and so does each [sub-machine](./sub-machines.md), where it picks where a caller lands, for example with [Entered From](#entered-from). Each needs exactly one Always transition, so there's always a state to start in.
 
 Derive from Entry and implement `IStateBuilder` to run code as its machine or sub-machine is entered, ticked and left: see [Code for the whole sub-machine](./sub-machines.md#code-for-the-whole-sub-machine).
 
@@ -76,6 +76,21 @@ public override bool IsDone(CharacterContext c, in StateInfo info) => c.Dash.Cov
 * It follows the Exit itself, so renaming the Exit keeps it attached. Validation marks one with no exit picked, one whose exit was deleted, and one picking another box's exit.
 
 See [Transitions drawn from the box](./sub-machines.md#transitions-drawn-from-the-box).
+
+## Entered From
+
+**Entered From** passes when the transition entering a sub-machine left the state it picks. It only works on a sub-machine's Entry, where it routes callers by where they come from, with no context value to tell them apart:
+
+| Rule | Means |
+|---|---|
+| `Entry → Descend: Entered From Ledge` | Entered from Ledge, the climb starts in Descend. |
+| `Entry → Grab: Always` | Entered from anywhere else, it starts in Grab. |
+
+* It names the state left even through nested Entries, so a sub-machine inside another sees the state outside both.
+* Add it from the **Add Condition** menu, which lists the states outside the sub-machine under **Entered From**, and change the state from the dropdown in its row.
+* It follows the state itself, so renaming the state keeps it attached. Validation marks one with no state picked, one whose state was deleted, one picking a state inside its own sub-machine, and one used anywhere but on a sub-machine's Entry. The root's Entry runs when the machine starts, when no state has been left.
+
+See [Where a caller lands](./sub-machines.md#where-a-caller-lands).
 
 ## Ticks In State
 

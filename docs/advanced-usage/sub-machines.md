@@ -23,7 +23,7 @@ Inside it, its own Entry picks where the climb starts, and two exits lead out:
 
 ```mermaid
 flowchart LR
-    E([Entry]) -->|"At Top Edge"| D[Descend]
+    E([Entry]) -->|"Entered From Ledge"| D[Descend]
     E -->|"Always"| G[Grab]
     G -->|"When Done"| H[Hang]
     D -->|"When Done"| H
@@ -48,17 +48,27 @@ Creating a sub-machine from a selection keeps the transitions that crossed its e
 
 * a transition that led **into** one of the moved states now enters through the sub-machine's Entry;
 * a transition that left **from** one of them now fires from every state inside (see [below](#transitions-drawn-from-the-box)).
+
+From code, `MoveIntoSubMachine` does the conversion and keeps what each transition meant: see [Authoring from Code](./authoring-from-code.md#moving-states-into-a-sub-machine).
 :::
 
 ## Inside a sub-machine
 
 | Node | |
 |---|---|
-| **Entry** | Required, with an Always fallback, like the root's. Its rules choose where a caller lands, for example by reading a context value: entering Climb at the top edge starts in Descend, anywhere else in Grab. |
+| **Entry** | Required, with an Always fallback, like the root's. Its rules choose where a caller lands: see [below](#where-a-caller-lands). |
 | **Any State** | Optional. Applies only to the states inside this sub-machine. |
 | **Exit** | Leaves the sub-machine. A sub-machine can have several; rename them in the graph to tell them apart, such as **Top** and **Drop**. |
 
 Exits are red, with an arrow leaving a bracket. On the parent's canvas, the box itself is teal.
+
+## Where a caller lands
+
+A transition into the box enters through the sub-machine's Entry, and Entry's rules pick the state. They're checked in the same tick, as part of the same transition:
+
+* **Entered From** routes by the state the transition left, with no game code: `Entry → Descend: Entered From Ledge` starts the climb in Descend when it's entered from Ledge, and `Entry → Grab: Always` in Grab from anywhere else. The **Add Condition** menu lists the states outside the sub-machine under **Entered From**. It names the state left even through nested Entries.
+* **A context value** routes by anything the game knows, such as `At Top Edge`.
+* **Your own conditions** can read `info.Previous`: on a sub-machine's Entry, it's the state the transition is leaving.
 
 ## Transitions drawn from the box
 
@@ -161,4 +171,4 @@ Each canvas has its own Blackboard: the root's variables aren't visible inside a
 ## Limits
 
 * Only sub-machines stored in the graph's own file, Graph Toolkit's **local** subgraphs, are supported. Validation asks to unpack a subgraph from another file into a local one.
-* A sub-machine created from code isn't possible: Graph Toolkit has no public API for it.
+* From code, sub-machines are created with the package's [authoring API](./authoring-from-code.md), since Graph Toolkit has no public one. Moving a box into another sub-machine from code isn't supported yet.

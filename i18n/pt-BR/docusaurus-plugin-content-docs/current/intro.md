@@ -21,7 +21,8 @@ A autoria fica com o Graph Toolkit. Os designers veem os estados, as condições
 * **Primeiro Peek, Depois Consume**: `Evaluate` testa, `OnTaken` consome, então o input é gasto exatamente quando causa uma transição.
 * **Valores de Contexto**: Leituras simples como "está atacando" ou "vida" viram variáveis do Blackboard ligadas a getters, sem uma classe de condição para cada uma.
 * **Um Driver Que Se Instala Sozinho**: As máquinas fazem tick logo depois do `FixedUpdate` dos scripts e antes da física, e apresentam logo depois do `Update` dos scripts, tudo a partir de um único loop.
-* **Diagnósticos Que Dão Nome Ao Problema**: Marcadores no grafo para tudo o que o importador ignoraria, e um aviso que nomeia as duas transições quando duas delas se sobrepõem.
+* **Diagnósticos Que Dão Nome Ao Problema**: Marcadores no grafo para tudo o que o importador ignoraria, todo erro no console quando um grafo é salvo ou atualizado, e um aviso que nomeia as duas transições quando duas delas se sobrepõem.
+* **Autoria Por Código**: Adicione submáquinas, mova estados para dentro de uma mantendo o que o grafo faz, e valide um grafo a partir de um teste.
 * **Destaque ao Vivo**: No modo de jogo, o grafo do objeto selecionado marca o seu estado ativo e o progresso dele, a transição que acabou de ser tomada e onde ele acabou de estar, e acompanha o estado ativo pelo canvas.
 * **Funciona Com o fixed-input, Sem Depender Dele**: Quando o [fixed-input](https://fixed-input.mygamedevtools.com) está instalado, os ticks vêm automaticamente do relógio dele.
 

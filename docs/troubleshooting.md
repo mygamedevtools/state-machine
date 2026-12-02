@@ -16,6 +16,18 @@ If the host logs `No state machine assigned`, its **State Machine** field is emp
 
 A [sub-machine](./advanced-usage/sub-machines.md) needs the same: an Entry with an Always transition. A missing one is marked on the sub-machine's box or its Entry.
 
+## A graph logs errors after saving or upgrading
+
+```
+Assets/Characters/Player.charfsm: 'Hang' can't have an Always transition ('Hang → Over'): only Entry can. To leave the state when it finishes, use When Done.
+```
+
+The importer logs every error, so a graph that an upgrade made invalid says so as soon as it's reimported. Each error left something out of the compiled asset, or stops the machine from starting; the message names the state or transition, and, inside a sub-machine, its path. Open the graph, fix the marker, and save.
+
+Before 0.5.0, some of these errors were only marked on the graph, so a graph that imported quietly then may log one now. A common one is an Always transition out of a state other than Entry, an error since 0.3.0: to leave a state as soon as it has run once, use Ticks In State ≥ 1; to leave it when it finishes, use [When Done](./advanced-usage/built-in-nodes.md#when-done).
+
+To find every graph with errors without opening each one, [validate them from code](./advanced-usage/diagnostics.md#from-code).
+
 ## A sub-machine leaves to the wrong place, or throws when it leaves
 
 ```
@@ -94,8 +106,9 @@ The fixed-input integration installs its clock only when no custom clock is in p
 These are in Graph Toolkit in the Unity `6000.7` beta, not in this package:
 
 * **A `NullReferenceException` when opening a graph window.** It's thrown inside the toolkit (`PublicDatabaseProviderImp.get_AvailableVariableTypes`), on the first window opened after the Editor starts and while an asset is being imported. The window works anyway, and reopening it is clean.
-* **A state title set from code isn't saved.** Titles renamed in the graph are.
+* **A state title set from code isn't saved.** Titles renamed in the graph are. Use the package's [`Rename`](./advanced-usage/authoring-from-code.md#titles) instead.
 * **Saving a graph that has a sub-machine logs a warning:** "The type … SubgraphStateModelImp is being serialized by [SerializeReference], but is missing the [Serializable] attribute". The graph saves and loads correctly.
-* **There's no public API to create a sub-machine from code,** and the toolkit ignores a color set on a sub-machine's box; the package colors the box in the window instead.
+* **There's no public API to create a sub-machine from code,** or to set a condition's comparison. The package's [authoring methods](./advanced-usage/authoring-from-code.md) do both through toolkit internals.
+* **The toolkit ignores a color set on a sub-machine's box;** the package colors the box in the window instead.
 * **Graph files change on every script reload.** Saving a graph writes each Blackboard variable's type with CoreCLR's assembly name, such as `System.Int32, System.Private.CoreLib`. On every script reload, the toolkit's `GraphObjectStartupMigrator` rewrites graph files on disk to Mono's name, `System.Int32, mscorlib`. Both forms load the same type. Commit graphs in the `mscorlib` form a reload produces, so only real edits show up as changes.
 * **A graph is flagged as unsaved with nothing edited.** A graph left open in the window through play mode and script reloads can end up flagged as unsaved, which prompts to save when entering play mode. Answering the prompt either way is safe. This and the type-name rewrite have been reported to Unity.

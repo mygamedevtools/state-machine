@@ -1,11 +1,11 @@
 ---
 sidebar_position: 8
-description: Graph markers, import errors, overlap warnings, and when each one runs.
+description: Graph markers, import errors, validating from code, overlap warnings, and when each one runs.
 ---
 
 # Diagnostics
 
-Each problem is reported once, in the place it can be fixed: on the graph for what's drawn, in the console for what only running your code can find, and at runtime for what only playing can show.
+Each problem is reported where it can be fixed: on the graph for what's drawn, in the console for anything that leaves something out of the compiled asset, and at runtime for what only playing can show.
 
 ## In the graph
 
@@ -27,6 +27,7 @@ Validation runs on every edit and puts a marker on the state or transition conce
 | A variable comparison whose variable isn't a context value, or has the wrong type | Warning |
 | Ticks In State against a negative number | Warning |
 | Exited Via with no exit picked, picking a deleted exit or another box's, or used anywhere but on a box's transition | Warning |
+| Entered From with no state picked, picking a deleted state or one inside its own sub-machine, or used anywhere but on a sub-machine's Entry | Warning |
 | A second transition routing the same exit with Exited Via alone, which is never taken | Warning |
 | Two exits with one title in a sub-machine | Warning |
 | Ticks In Sub-Machine on an Entry | Warning |
@@ -40,11 +41,19 @@ Entry needs a transition whose only condition is Always, so the machine always h
 
 A sub-machine is validated with the graph around it, so each marker shows on the canvas its state or transition is drawn on.
 
-While the graph's window is open, Graph Toolkit also prints each new marker to the console once, prefixed with the asset path. The importer doesn't repeat them, so each problem is reported once, and an empty new graph reports nothing.
+While the graph's window is open, Graph Toolkit also prints each new marker to the console once, prefixed with the asset path.
 
 ## In the console
 
-The importer reports what only running your code can find:
+**Every error.** The importer logs each error, prefixed with the asset path and, inside a sub-machine, its path. An error means something was left out of the compiled asset, or that it can't start, so a graph saved with one is never silent. Nor is one that a package upgrade breaks: upgrading reimports every graph.
+
+```
+Assets/Characters/Player.charfsm: in 'Climb': 'Hang' can't have an Always transition ('Hang → Over'): only Entry can. To leave the state when it finishes, use When Done.
+```
+
+While the window is open, an error can show twice: once as Graph Toolkit's marker, once from the import. Warnings stay on the graph. A new graph that has only its Entry and Any State reports nothing.
+
+**What only running your code can find**, as well:
 
 * a `Build()` that throws, with the exception's message;
 * a `Build()` that returns null;
@@ -54,6 +63,18 @@ The importer reports what only running your code can find:
 ```
 Assets/Characters/Player.charfsm: Build() on 'Dashing' returned null instead of a runtime state.
 ```
+
+## From code
+
+`graph.Validate()`, or `StateMachineGraph.Validate(path)`, returns everything the importer finds, warnings included, without importing. Each `StateMachineDiagnostic` has its `Message`, `IsError`, the `SubMachine` path, and the Graph Toolkit object it's on. A test can keep a graph free of errors:
+
+```cs
+[Test]
+public void PlayerGraph_HasNoErrors() =>
+    Assert.IsEmpty(StateMachineGraph.Validate("Assets/Characters/Player.charfsm").Where(d => d.IsError));
+```
+
+Like the importer, it runs your `Build()` methods, so it also reports a build that throws.
 
 ## At runtime
 
