@@ -13,16 +13,23 @@ Validation runs on every edit and puts a marker on the state or transition conce
 
 | Marker | Severity |
 |---|---|
-| No Entry, or more than one | Error |
-| An Entry without an Always transition, or with more than one | Error |
+| No Entry, or more than one, on the root canvas or in a sub-machine | Error |
+| An Entry without an Always transition, with more than one, or leading straight to an Exit | Error |
 | An Always transition anywhere but Entry | Error |
-| A When Done transition on Entry | Error |
+| A When Done transition on Entry or on a sub-machine's box | Error |
+| An Exit on the root canvas | Error |
+| An Exit nothing is sure to lead on from: its box has no transition whose only condition is Exited Via picking it | Error |
+| A sub-machine stored in another graph file | Error |
 | A state that doesn't build for the graph's context | Error |
 | An empty rule or group, which never fires | Warning |
 | Always mixed with other conditions in one rule | Warning |
 | A condition that doesn't build for the graph's context | Warning |
 | A variable comparison whose variable isn't a context value, or has the wrong type | Warning |
 | Ticks In State against a negative number | Warning |
+| Exited Via with no exit picked, picking a deleted exit or another box's, or used anywhere but on a box's transition | Warning |
+| A second transition routing the same exit with Exited Via alone, which is never taken | Warning |
+| Two exits with one title in a sub-machine | Warning |
+| Ticks In Sub-Machine on an Entry | Warning |
 | A transition into Entry or Any State, which can't be entered | Warning |
 
 A **warning** means the importer skips that rule or transition and compiles the rest. An **error** means the graph can't run as drawn. Each message says what to do:
@@ -30,6 +37,8 @@ A **warning** means the importer skips that rule or transition and compiles the 
 ```
 Entry needs a transition whose only condition is Always, so the machine always has a state to start in.
 ```
+
+A sub-machine is validated with the graph around it, so each marker shows on the canvas its state or transition is drawn on.
 
 While the graph's window is open, Graph Toolkit also prints each new marker to the console once, prefixed with the asset path. The importer doesn't repeat them, so each problem is reported once, and an empty new graph reports nothing.
 

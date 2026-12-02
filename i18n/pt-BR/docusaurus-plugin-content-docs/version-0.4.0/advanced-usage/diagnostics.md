@@ -13,16 +13,23 @@ A validação roda a cada edição e coloca um marcador no estado ou na transiç
 
 | Marcador | Severidade |
 |---|---|
-| Nenhum Entry, ou mais de um | Erro |
-| Um Entry sem uma transição Always, ou com mais de uma | Erro |
+| Nenhum Entry, ou mais de um, no canvas raiz ou em uma submáquina | Erro |
+| Um Entry sem uma transição Always, com mais de uma, ou levando direto a uma Exit | Erro |
 | Uma transição Always em qualquer lugar que não seja Entry | Erro |
-| Uma transição When Done em Entry | Erro |
+| Uma transição When Done em Entry ou na caixa de uma submáquina | Erro |
+| Uma Exit no canvas raiz | Erro |
+| Uma Exit da qual nada garante a continuação: a sua caixa não tem uma transição cuja única condição seja Exited Via escolhendo-a | Erro |
+| Uma submáquina guardada em outro arquivo de grafo | Erro |
 | Um estado que não é construído para o contexto do grafo | Erro |
 | Uma regra ou um grupo vazio, que nunca dispara | Aviso |
 | Always misturada com outras condições em uma mesma regra | Aviso |
 | Uma condição que não é construída para o contexto do grafo | Aviso |
 | Uma comparação de variável cuja variável não é um valor de contexto, ou tem o tipo errado | Aviso |
 | Ticks In State contra um número negativo | Aviso |
+| Exited Via sem saída escolhida, escolhendo uma saída deletada ou a de outra caixa, ou usada em qualquer lugar que não seja a transição de uma caixa | Aviso |
+| Uma segunda transição encaminhando a mesma saída só com Exited Via, que nunca é tomada | Aviso |
+| Duas saídas com o mesmo título em uma submáquina | Aviso |
+| Ticks In Sub-Machine em um Entry | Aviso |
 | Uma transição para Entry ou Any State, que não podem ser entrados | Aviso |
 
 Um **aviso** significa que o importador pula aquela regra ou transição e compila o resto. Um **erro** significa que o grafo não consegue rodar como está desenhado. Cada mensagem diz o que fazer:
@@ -30,6 +37,8 @@ Um **aviso** significa que o importador pula aquela regra ou transição e compi
 ```
 Entry needs a transition whose only condition is Always, so the machine always has a state to start in.
 ```
+
+Uma submáquina é validada junto com o grafo em volta dela, então cada marcador aparece no canvas em que o seu estado ou transição está desenhado.
 
 Enquanto a janela do grafo está aberta, o Graph Toolkit também imprime cada novo marcador no console uma vez, prefixado com o caminho do asset. O importador não os repete, então cada problema é reportado uma vez, e um grafo novo vazio não reporta nada.
 

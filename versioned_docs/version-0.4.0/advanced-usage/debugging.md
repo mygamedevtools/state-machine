@@ -19,11 +19,19 @@ In play mode, select a GameObject with a `StateMachineHost` and double-click the
 
 ![Ellen's graph in play mode: Combo 2 is active, outlined in amber, with the transition from Combo 1 in amber. Combo 1 and the transition into it fade out in tomato.](/img/editor/ellen-graph-live.png)
 
-When a state becomes active out of view, the canvas pans to center it, at the same zoom, like the Animator window. It only moves when the active state changes, so you can pan around freely while a state is held, and a pan you start yourself wins.
-
 It follows one machine at a time, the one on the selected GameObject, so a thousand running machines cost nothing here. It only reads the runner, and does nothing while the window is closed.
 
-Both are toggled from the graph's canvas menu: right-click an empty spot of the canvas and choose **Turn Off Live Highlighting** or **Stop Following the Active State**, and the same entries turn them back on. The settings are kept in the Editor's preferences, so they survive restarts.
+### Sub-machines
+
+In a [sub-machine](./sub-machines.md), a transition that went through Entry or Exit nodes lights up every one of them, on whichever canvas they're drawn.
+
+While the window shows a canvas the active state isn't on, such as the root while the character is inside Climb, the box of the sub-machine it's in gets the amber outline instead, with the scrolling stripes, since a sub-machine has no length of its own. A line in place of the box's subtitle names where inside the character is, such as `▸ Hang`. Moving between states inside keeps the box marked; leaving it fades the box out in tomato, as for a state.
+
+### Following the active state
+
+When a state becomes active out of view, the canvas pans to center it, at the same zoom, like the Animator window. It only moves when the active state changes, so you can pan around freely while a state is held, and a pan you start yourself wins.
+
+Live highlighting and the follow are both toggled from the graph's canvas menu: right-click an empty spot of the canvas and choose **Turn Off Live Highlighting** or **Stop Following the Active State**, and the same entries turn them back on. The settings are kept in the Editor's preferences, so they survive restarts.
 
 ## The Info section
 
@@ -33,7 +41,7 @@ In play mode, every `StateMachineHost` inspector has an **Info** section, the wa
 
 | Field | |
 |---|---|
-| **State** | The active state. |
+| **State** | The active state, with the sub-machines it's in, such as `Climb › Hang`. |
 | **Ticks In State** | How many fixed steps it has run, as Ticks In State sees it. |
 | One field per [context value](./context-values.md) | The value as the graph's conditions see it right now, enums by name. |
 

@@ -14,6 +14,18 @@ O Entry precisa de uma transição cuja única condição seja **Always**, para 
 
 Se o host loga `No state machine assigned`, o campo **State Machine** dele está vazio.
 
+Uma [submáquina](./advanced-usage/sub-machines.md) precisa do mesmo: um Entry com uma transição Always. A falta dele é marcada na caixa da submáquina ou no seu Entry.
+
+## Uma submáquina sai para o lugar errado, ou lança uma exceção ao sair {/* #a-sub-machine-leaves-to-the-wrong-place-or-throws-when-it-leaves */}
+
+```
+'Character': 'Climb' was left through Exit 'Drop', but no route from its box passed: give the box a transition whose only condition is Exited Via 'Drop'.
+```
+
+Toda saída precisa de uma rota cuja única condição seja Exited Via escolhendo-a, e a validação marca uma saída sem ela. Uma rota que testa mais é verificada antes da simples, então adicione condições ali em vez de na rota simples. Veja [Transições desenhadas a partir da caixa](./advanced-usage/sub-machines.md#transitions-drawn-from-the-box).
+
+Uma transição desenhada a partir da caixa sem Exited Via dispara a partir de **todo** estado lá dentro, não quando a submáquina termina. Para sair quando ela terminar, leve os seus estados a uma Exit.
+
 ## Uma máquina não faz tick {/* #a-machine-doesnt-tick */}
 
 Verifique as causas nesta ordem:
@@ -83,5 +95,7 @@ Estes problemas estão no Graph Toolkit do beta do Unity `6000.7`, não neste pa
 
 * **Uma `NullReferenceException` ao abrir uma janela de grafo.** Ela é lançada dentro do toolkit (`PublicDatabaseProviderImp.get_AvailableVariableTypes`), na primeira janela aberta depois que o Editor inicia e enquanto um asset está sendo importado. A janela funciona mesmo assim, e reabri-la não gera erro.
 * **Um título de estado definido por código não é salvo.** Títulos renomeados no grafo são.
+* **Salvar um grafo que tem uma submáquina loga um aviso:** "The type … SubgraphStateModelImp is being serialized by [SerializeReference], but is missing the [Serializable] attribute". O grafo salva e carrega corretamente.
+* **Não há uma API pública para criar uma submáquina por código,** e o toolkit ignora uma cor definida na caixa de uma submáquina; o pacote colore a caixa na janela no lugar.
 * **Os arquivos de grafo mudam a cada script reload.** Salvar um grafo grava o tipo de cada variável do Blackboard com o nome de assembly do CoreCLR, como `System.Int32, System.Private.CoreLib`. A cada script reload, o `GraphObjectStartupMigrator` do toolkit reescreve os arquivos de grafo no disco com o nome do Mono, `System.Int32, mscorlib`. As duas formas carregam o mesmo tipo. Faça commit dos grafos na forma `mscorlib` que um reload produz, para que só edições reais apareçam como mudanças.
 * **Um grafo é marcado como não salvo sem nada ter sido editado.** Um grafo deixado aberto na janela durante o modo de jogo e os script reloads pode acabar marcado como não salvo, o que pede para salvar ao entrar no modo de jogo. Responder ao pedido de qualquer uma das formas é seguro. Este problema e a reescrita dos nomes de tipo foram reportados à Unity.

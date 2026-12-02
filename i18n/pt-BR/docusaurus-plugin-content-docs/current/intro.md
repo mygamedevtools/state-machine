@@ -10,13 +10,14 @@ Um estado simula em `OnTick`, uma vez por passo fixo, e apresenta em `OnFrame`, 
 
 No máximo uma transição dispara por passo, as interrupções de Any State vêm primeiro, e um estado pode sair quando diz que terminou. O fallback `Always` de Entry é verificado por último, seja qual for a ordem em que foi desenhado. Nada disso depende da ordem de execução de scripts nem do frame rate.
 
-A autoria fica com o Graph Toolkit. Os designers veem os estados, as condições e o Blackboard do próprio toolkit; este pacote adiciona apenas o que o toolkit deixa de fora: um runtime, um importador, **Entry** e **Any State**, as condições **Always** e **When Done**, e as regras que decidem qual transição dispara.
+A autoria fica com o Graph Toolkit. Os designers veem os estados, as condições e o Blackboard do próprio toolkit; este pacote adiciona apenas o que o toolkit deixa de fora: um runtime, um importador, **Entry**, **Any State** e **Exit**, as condições **Always** e **When Done**, e as regras que decidem qual transição dispara, submáquinas incluídas.
 
 ## Principais Funcionalidades {/* #key-features */}
 
 * **Criado no Graph Toolkit**: Nenhum editor paralelo e nenhum segundo modelo de grafo. Estados, condições, opções e o Blackboard são os do próprio toolkit.
 * **Um Asset Compartilhado, Um Pequeno Runner Por Máquina**: Mil máquinas custam 0,13 ms por tick e não alocam nada.
 * **Simulação e Apresentação, Separadas**: `OnTick` simula em passos fixos; `OnFrame` anima e suaviza a cada frame, marcado com o último passo simulado.
+* **Submáquinas**: Os subgraph states do Graph Toolkit, com Entry, Any State e saídas próprios. Uma transição desenhada uma vez na caixa vale para todo estado dentro dela, e um Entry customizado roda código quando a submáquina é entrada, faz tick e é deixada.
 * **Primeiro Peek, Depois Consume**: `Evaluate` testa, `OnTaken` consome, então o input é gasto exatamente quando causa uma transição.
 * **Valores de Contexto**: Leituras simples como "está atacando" ou "vida" viram variáveis do Blackboard ligadas a getters, sem uma classe de condição para cada uma.
 * **Um Driver Que Se Instala Sozinho**: As máquinas fazem tick logo depois do `FixedUpdate` dos scripts e antes da física, e apresentam logo depois do `Update` dos scripts, tudo a partir de um único loop.

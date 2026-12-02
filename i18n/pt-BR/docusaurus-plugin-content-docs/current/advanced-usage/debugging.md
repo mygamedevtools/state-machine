@@ -19,11 +19,19 @@ No modo de jogo, selecione um GameObject com um `StateMachineHost` e dê um dupl
 
 ![O grafo da Ellen no modo de jogo: Combo 2 está ativo, contornado em âmbar, com a transição de Combo 1 em âmbar. Combo 1 e a transição para ele desaparecem em vermelho-tomate.](/img/editor/ellen-graph-live.png)
 
-Quando um estado fica ativo fora da área visível, o canvas se desloca para centralizá-lo, no mesmo zoom, como a janela do Animator. Ele só se move quando o estado ativo muda, então você pode navegar livremente enquanto um estado está em espera, e um deslocamento que você mesmo começa tem prioridade.
-
 Ele acompanha uma máquina por vez, a do GameObject selecionado, então mil máquinas rodando não custam nada aqui. Ele só lê o runner, e não faz nada enquanto a janela está fechada.
 
-Os dois são ligados e desligados pelo menu do canvas do grafo: clique com o botão direito em um ponto vazio do canvas e escolha **Turn Off Live Highlighting** ou **Stop Following the Active State**, e as mesmas entradas os ligam de novo. As configurações são guardadas nas preferências do Editor, então elas sobrevivem a reinicializações.
+### Submáquinas {/* #sub-machines */}
+
+Em uma [submáquina](./sub-machines.md), uma transição que passou por nós Entry ou Exit acende cada um deles, em qualquer canvas em que estejam desenhados.
+
+Enquanto a janela mostra um canvas em que o estado ativo não está, como a raiz enquanto o personagem está dentro de Climb, a caixa da submáquina em que ele está recebe o contorno âmbar no lugar, com as listras rolando, já que uma submáquina não tem duração própria. Uma linha no lugar do subtítulo da caixa diz onde lá dentro o personagem está, como `▸ Hang`. Mudar de estado lá dentro mantém a caixa marcada; sair dela faz a caixa desaparecer em vermelho-tomate, como acontece com um estado.
+
+### Acompanhando o estado ativo {/* #following-the-active-state */}
+
+Quando um estado fica ativo fora da área visível, o canvas se desloca para centralizá-lo, no mesmo zoom, como a janela do Animator. Ele só se move quando o estado ativo muda, então você pode navegar livremente enquanto um estado está em espera, e um deslocamento que você mesmo começa tem prioridade.
+
+O destaque ao vivo e o acompanhamento são ligados e desligados pelo menu do canvas do grafo: clique com o botão direito em um ponto vazio do canvas e escolha **Turn Off Live Highlighting** ou **Stop Following the Active State**, e as mesmas entradas os ligam de novo. As configurações são guardadas nas preferências do Editor, então elas sobrevivem a reinicializações.
 
 ## A seção Info {/* #the-info-section */}
 
@@ -33,7 +41,7 @@ No modo de jogo, todo inspector de `StateMachineHost` tem uma seção **Info**, 
 
 | Campo | |
 |---|---|
-| **State** | O estado ativo. |
+| **State** | O estado ativo, com as submáquinas em que ele está, como `Climb › Hang`. |
 | **Ticks In State** | Quantos passos fixos ele já rodou, do jeito que Ticks In State vê. |
 | Um campo por [valor de contexto](./context-values.md) | O valor como as condições do grafo o veem neste momento, enums pelo nome. |
 

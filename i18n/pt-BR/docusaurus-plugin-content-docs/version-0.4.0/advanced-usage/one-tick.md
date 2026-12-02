@@ -7,23 +7,28 @@ description: O que acontece em um passo fixo, e qual transição dispara.
 
 A cada passo fixo, para cada máquina:
 
-1. **No máximo uma transição.** O runner verifica, nesta ordem:
-   - toda transição de **Any State**;
+1. **No máximo uma transição.** O runner verifica, da mais geral para a mais específica:
+   - toda transição de **Any State** no canvas raiz;
+   - para cada [submáquina](./sub-machines.md) em volta do estado ativo, da mais externa para a mais interna: as transições desenhadas a partir da sua caixa, depois o seu próprio Any State;
    - as transições do próprio estado ativo, na ordem em que foram criadas.
 
-   A primeira regra que passa dispara: as suas condições verdadeiras recebem `OnTaken`, o estado antigo recebe `OnExit`, o novo estado recebe `OnEnter`.
-2. **O `OnTick` do estado ativo**, para o estado que está ativo agora.
+   A primeira regra que passa dispara: as suas condições verdadeiras recebem `OnTaken`, o estado antigo recebe `OnExit`, o novo estado recebe `OnEnter`. Uma transição para a caixa de uma submáquina ou para uma Exit continua pelo Entry ou pelas rotas da caixa no mesmo tick, e termina em um estado.
+2. **`OnTick`** para os hooks das submáquinas em volta do estado ativo, da mais externa para a mais interna, depois para o estado que está ativo agora.
 
 ```mermaid
 flowchart LR
     T([Passo fixo]) --> A{Alguma regra de Any State passa?}
     A -->|sim| F[Dispara]
-    A -->|não| S{Alguma regra própria passa?<br/>na ordem de criação}
+    A -->|não| B{"Alguma regra de submáquina passa?<br/>da mais externa"}
+    B -->|sim| F
+    B -->|não| S{Alguma regra própria passa?<br/>na ordem de criação}
     S -->|sim| F
     S -->|não| K
     F --> O["OnTaken → OnExit → OnEnter"]
-    O --> K[OnTick do estado ativo]
+    O --> K[OnTick]
 ```
+
+Sem submáquinas, o passo do meio fica vazio: Any State, depois as regras do próprio estado.
 
 Isso é tudo o que um passo fixo faz. A apresentação acontece à parte, no `OnFrame` do estado ativo, uma vez por frame renderizado: veja [Simulação e Apresentação](./simulation-and-presentation.md).
 
@@ -64,6 +69,6 @@ Todo callback recebe um `StateInfo`, passado com `in`, então lê-lo não copia 
 
 ## Iniciando e parando {/* #starting-and-stopping */}
 
-**Start** verifica as transições de Entry uma vez, do mesmo jeito que as de qualquer outro estado, e entra no estado para o qual a primeira regra que passa leva, ou, caso contrário, no fallback Always de Entry. O estado recebe apenas `OnEnter`; o seu primeiro `OnTick` vem com o próximo passo.
+**Start** verifica as transições de Entry uma vez, do mesmo jeito que as de qualquer outro estado, e entra no estado para o qual a primeira regra que passa leva, ou, caso contrário, no fallback Always de Entry, seguindo os Entries das submáquinas até chegar a um estado. Os hooks de toda submáquina em volta dele recebem `OnEnter`, da mais externa para a mais interna, depois o estado recebe apenas `OnEnter`; o seu primeiro `OnTick` vem com o próximo passo.
 
-**Stop** chama o `OnExit` do estado ativo, com `Next` definido como `StateInfo.None`, e deixa a máquina parada. `StateMachineHost` para a sua máquina quando é desabilitado. Veja [O Driver e o Relógio](./driver-and-clock.md#running-a-machine-yourself).
+**Stop** chama o `OnExit` do estado ativo, com `Next` definido como `StateInfo.None`, depois os hooks das submáquinas em volta dele, da mais interna para a mais externa, e deixa a máquina parada. `StateMachineHost` para a sua máquina quando é desabilitado. Veja [O Driver e o Relógio](./driver-and-clock.md#running-a-machine-yourself).

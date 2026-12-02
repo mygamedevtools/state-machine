@@ -7,7 +7,7 @@ import styles from './styles.module.css';
 const features = [
   {
     title: <Translate id="homepage.feature.tick.title">The nodes the toolkit leaves out</Translate>,
-    description: <Translate id="homepage.feature.tick.text">Entry picks the first state, Any State interrupts from every state, Always is the fallback, and Ticks In State times it all in fixed steps.</Translate>,
+    description: <Translate id="homepage.feature.tick.text">Entry picks the first state, Any State interrupts from every state, When Done leaves a state when it's finished, and sub-machines group states under one box.</Translate>,
     icon: FaSitemap,
   },
   {

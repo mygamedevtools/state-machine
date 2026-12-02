@@ -1,17 +1,19 @@
 ---
 sidebar_position: 4
-description: Entry, Any State, Always, When Done, Ticks In State e Ticks In State vs Variable.
+description: Entry, Any State, Exit, Always, When Done, Exited Via, Ticks In State, Ticks In Sub-Machine e Ticks In State vs Variable.
 ---
 
 # Nós Nativos
 
-Todo grafo recebe dois estados e quatro condições do próprio pacote, qualquer que seja o seu tipo de contexto.
+Todo grafo recebe três estados e seis condições do próprio pacote, qualquer que seja o seu tipo de contexto. Exit, Exited Via e Ticks In Sub-Machine pertencem às [submáquinas](./sub-machines.md).
 
 ## Entry {/* #entry */}
 
 **Entry** escolhe o estado inicial. As suas transições são verificadas uma vez, quando a máquina inicia, do mesmo jeito que as de qualquer outro estado. Então `Entry → Dying: Is Dead` antes de `Entry → Moving: Always` funciona como você esperaria.
 
-Um grafo tem exatamente um Entry, e ele precisa de exatamente uma transição Always, para que a máquina sempre tenha um estado em que começar.
+Um grafo tem exatamente um Entry, e cada [submáquina](./sub-machines.md) também, onde ele escolhe onde quem chama cai. Cada um precisa de exatamente uma transição Always, para que sempre haja um estado em que começar.
+
+Derive de Entry e implemente `IStateBuilder` para rodar código quando a sua máquina ou submáquina é entrada, faz tick e é deixada: veja [Código para a submáquina inteira](./sub-machines.md#code-for-the-whole-sub-machine).
 
 ## Any State {/* #any-state */}
 
@@ -32,9 +34,9 @@ flowchart LR
 **Always** é o fallback de Entry: o estado em que a máquina começa quando nenhuma das outras regras de Entry passa.
 
 * Ela precisa ser a única condição na sua regra.
-* Só Entry pode tê-la, e Entry precisa de exatamente uma.
+* Só Entry pode tê-la, e todo Entry, o da raiz e o de cada submáquina, precisa de exatamente uma.
 
-Em qualquer outro estado, um fallback seria tomado no primeiro tick em que nenhuma outra regra passasse, então o estado nunca duraria. A validação marca Always em qualquer lugar que não seja Entry como um erro, e aponta para [When Done](#when-done), o jeito de sair de um estado quando ele terminou.
+Em qualquer outro estado, um fallback seria tomado no primeiro tick em que nenhuma outra regra passasse, então o estado nunca duraria. A validação marca Always em qualquer lugar que não seja Entry como um erro, e aponta para [When Done](#when-done), o jeito de sair de um estado quando ele terminou. A caixa de uma submáquina encaminha as suas saídas com [Exited Via](#exited-via) no lugar.
 
 Always é verificada **por último**, em qualquer ordem que tenha sido desenhada. Ela é a única exceção à [ordem de criação](./the-contract.md#5-when-sibling-rules-pass-together-creation-order-decides).
 
@@ -57,8 +59,23 @@ Por padrão, `IsDone` é `Progress` chegar a 1, então um estado que não sobres
 
 * Ela se combina com outras condições como qualquer outra: `When Done` AND `Grounded` espera pelas duas.
 * Em uma transição de Any State, ela pergunta ao estado ativo, então `Any State → Idle: When Done` manda para Idle todo estado que termina.
-* Entry não pode usá-la: nenhum estado rodou ainda quando as regras de Entry são verificadas. A validação a marca como um erro.
+* Entry não pode usá-la, nem o da raiz nem o de uma submáquina: nenhum estado lá dentro rodou ainda quando as regras de Entry são verificadas. A validação a marca como um erro.
+* A caixa de uma submáquina também não pode: as suas regras disparam a partir de qualquer estado que esteja ativo dentro dela, então ela dispararia assim que esse terminasse. Uma submáquina termina quando chega em uma [Exit](#exit).
 * Quando o grafo é importado, uma regra When Done em um estado cuja classe de runtime não sobrescreve nem `Progress` nem `IsDone` é reportada como um aviso no console. A validação não roda código do jogo, então não tem como saber.
+
+## Exit {/* #exit */}
+
+**Exit** sai da [submáquina](./sub-machines.md) em que está. Uma transição para ela continua, no mesmo tick, pelas rotas desenhadas a partir da caixa da submáquina. Uma submáquina pode ter várias; renomeie-as no grafo para diferenciá-las. A validação marca uma Exit no canvas raiz, que não tem para onde sair.
+
+## Exited Via {/* #exited-via */}
+
+**Exited Via** passa enquanto uma submáquina está sendo deixada pela Exit que ela escolhe. Ela só funciona em uma transição desenhada a partir da caixa de uma submáquina, onde transforma essa transição em uma rota de saída, verificada só quando a saída é alcançada.
+
+* Toda saída precisa de uma rota cuja única condição seja Exited Via escolhendo-a. Uma rota que testa mais é verificada antes das simples, em qualquer ordem que tenham sido desenhadas.
+* Adicione-a pelo menu **Add Condition**, que lista as saídas da caixa em **Exited Via**, e mude a saída pelo dropdown na linha dela.
+* Ela segue a própria Exit, então renomear a Exit a mantém ligada. A validação marca uma sem saída escolhida, uma cuja saída foi deletada, e uma que escolhe a saída de outra caixa.
+
+Veja [Transições desenhadas a partir da caixa](./sub-machines.md#transitions-drawn-from-the-box).
 
 ## Ticks In State {/* #ticks-in-state */}
 
@@ -72,6 +89,10 @@ Por padrão, `IsDone` é `Progress` chegar a 1, então um estado que não sobres
 Em uma transição de Any State, ela lê os ticks do estado ativo.
 
 A validação marca uma comparação com um número negativo, já que um estado não pode ter rodado por um número negativo de ticks.
+
+## Ticks In Sub-Machine {/* #ticks-in-sub-machine */}
+
+**Ticks In Sub-Machine** compara há quantos passos fixos uma [submáquina](./sub-machines.md) está ativa com um número, sem zerar quando os seus estados mudam. Em uma transição da caixa ou no seu Any State, ela lê o tempo daquela submáquina; na transição de um estado, o tempo da submáquina em que o estado está. Ela não pode ser usada em Entry. Veja [Tempo em uma submáquina](./sub-machines.md#time-in-a-sub-machine).
 
 ## Ticks In State vs Variable {/* #ticks-in-state-vs-variable */}
 

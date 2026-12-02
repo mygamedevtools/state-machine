@@ -81,7 +81,7 @@
     "message": "Destaque ao vivo"
   },
   "homepage.feature.tick.text": {
-    "message": "Entry escolhe o primeiro estado, Any State interrompe a partir de qualquer estado, Always é o fallback, e Ticks In State mede tudo em passos fixos."
+    "message": "Entry escolhe o primeiro estado, Any State interrompe a partir de qualquer estado, When Done sai de um estado quando ele termina, e submáquinas agrupam estados sob uma caixa."
   },
   "homepage.feature.tick.title": {
     "message": "Os nós que o toolkit deixa de fora"

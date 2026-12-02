@@ -70,9 +70,9 @@ Change state through conditions, and leave driving the machine to its owner.
 
 ## 5. When sibling rules pass together, creation order decides
 
-Entry's `Always` is the only default.
+Entry's `Always` and a sub-machine's plain exit routes are the only defaults.
 
-When two rules out of the same state both pass, the one created first wins, and the graph shows that order nowhere. That's fine when either outcome is acceptable, such as two presses landing on the same step. When one of them must win, make the conditions exclusive. Entry's `Always` is different: it's checked last, whatever order it was drawn in.
+When two rules out of the same state both pass, the one created first wins, and the graph shows that order nowhere. That's fine when either outcome is acceptable, such as two presses landing on the same step. When one of them must win, make the conditions exclusive. Entry's `Always` is different: it's checked last, whatever order it was drawn in. So is a sub-machine's plain exit route, Exited Via alone, which is checked after the routes that test more.
 
 *Break it and* a transition you meant to win can lose to one that happened to be drawn earlier. The editor and development builds name both, once per pair:
 

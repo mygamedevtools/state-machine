@@ -70,9 +70,9 @@ Change state through conditions, and leave driving the machine to its owner.
 
 ## 5. Quando regras irmãs passam juntas, a ordem de criação decide {/* #5-when-sibling-rules-pass-together-creation-order-decides */}
 
-A `Always` de Entry é o único padrão.
+A `Always` de Entry e as rotas de saída simples de uma submáquina são os únicos padrões.
 
-Quando duas regras saindo do mesmo estado passam, a que foi criada primeiro vence, e o grafo não mostra essa ordem em lugar nenhum. Tudo bem quando qualquer um dos resultados é aceitável, como dois apertos caindo no mesmo passo. Quando uma delas precisa vencer, torne as condições mutuamente exclusivas. A `Always` de Entry é diferente: ela é verificada por último, em qualquer ordem que tenha sido desenhada.
+Quando duas regras saindo do mesmo estado passam, a que foi criada primeiro vence, e o grafo não mostra essa ordem em lugar nenhum. Tudo bem quando qualquer um dos resultados é aceitável, como dois apertos caindo no mesmo passo. Quando uma delas precisa vencer, torne as condições mutuamente exclusivas. A `Always` de Entry é diferente: ela é verificada por último, em qualquer ordem que tenha sido desenhada. Assim como a rota de saída simples de uma submáquina, só Exited Via, que é verificada depois das rotas que testam mais.
 
 *Quebre-a e* uma transição que você queria que vencesse pode perder para uma que por acaso foi desenhada antes. O editor e os builds de desenvolvimento dão nome às duas, uma vez por par:
 
