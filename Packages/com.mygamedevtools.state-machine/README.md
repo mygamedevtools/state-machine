@@ -267,9 +267,9 @@ class CharacterFsm : StateMachineGraph<CharacterContext> { }
 Converting from a selection keeps the transitions that crossed its edge, but attaches them to the box, which
 changes what they mean. Check each one: an incoming transition now enters through the sub-machine's Entry, and an
 outgoing one now fires from every state inside (see below). It also changes priority: a moved state's transitions
-are sorted by target, the incoming ones go to the end of their caller's list, in an order of their own, and a second
-transition between the same two moved states is dropped. From code, `MoveIntoSubMachine` does the conversion and keeps what each
-transition meant (see [Authoring from code](#authoring-from-code)).
+are sorted by target, the incoming ones go to the end of their caller's list, in an order of their own, and a
+second transition between the same two moved states is dropped. From code, `MoveIntoSubMachine` does the
+conversion and keeps what each transition meant (see [Authoring from code](#authoring-from-code)).
 
 Inside a sub-machine:
 
