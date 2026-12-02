@@ -10,13 +10,14 @@ A state simulates in `OnTick`, once per fixed step, and presents in `OnFrame`, o
 
 At most one transition fires per step, Any State interrupts come first, and a state can leave when it says it's done. Entry's `Always` fallback is checked last, whatever order it was drawn in. None of that depends on script execution order or frame rate.
 
-Graph Toolkit owns authoring. Designers see the toolkit's own states, conditions and Blackboard; this package adds only what the toolkit leaves out: a runtime, an importer, **Entry** and **Any State**, the **Always** and **When Done** conditions, and the rules for which transition fires.
+Graph Toolkit owns authoring. Designers see the toolkit's own states, conditions and Blackboard; this package adds only what the toolkit leaves out: a runtime, an importer, **Entry**, **Any State** and **Exit**, the **Always** and **When Done** conditions, and the rules for which transition fires, sub-machines included.
 
 ## Key Features
 
 * **Authored in Graph Toolkit**: No parallel editor and no second graph model. States, conditions, options and the Blackboard are the toolkit's own.
 * **One Shared Asset, One Small Runner Per Machine**: A thousand machines cost 0.13 ms per tick and allocate nothing.
 * **Simulation And Presentation, Kept Apart**: `OnTick` simulates in fixed steps; `OnFrame` animates and smooths every frame, stamped with the last step simulated.
+* **Sub-Machines**: Graph Toolkit's subgraph states, with their own Entry, Any State and exits. A transition drawn once on the box applies to every state inside, and a custom Entry runs code as the sub-machine is entered, ticked and left.
 * **Peek, Then Consume**: `Evaluate` tests, `OnTaken` consumes, so input is used up exactly when it causes a transition.
 * **Context Values**: Plain reads like "is attacking" or "health" become Blackboard variables bound to getters, with no condition class each.
 * **A Driver That Installs Itself**: Machines tick right after scripts' `FixedUpdate` and before physics, and present right after scripts' `Update`, all from one loop.

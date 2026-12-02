@@ -9,9 +9,11 @@ A thousand machines, each checking about six conditions per tick, cost **0.13 ms
 
 That measurement includes the overlap checks, which compile out of release builds. It was taken with the package's performance test in the Unity `6000.7.0b9` editor on an Apple M5 Pro; player builds haven't been measured.
 
+Sub-machines cost little: the same machine with every state two sub-machines deep, each with hooks, measured up to about a quarter slower than the flat one in the same session, and still allocates nothing. Each level of nesting adds one set of rules to check; a machine without sub-machines runs the same loops as before.
+
 ## Where the cost lives
 
-Everything heavy lives in the **shared asset**: the compiled rules, the condition tree, the runtime states and conditions, and the context-value getters. Each machine costs one small runner, which holds only the asset, its context, the active state and the tick it was entered on.
+Everything heavy lives in the **shared asset**: the compiled rules, the condition tree, the runtime states and conditions, and the context-value getters. Each machine costs one small runner, which holds only the asset, its context, the active state and the ticks it and its sub-machines were entered on.
 
 | | Per graph | Per machine |
 |---|---|---|

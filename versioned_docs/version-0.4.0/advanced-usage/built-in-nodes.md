@@ -1,17 +1,19 @@
 ---
 sidebar_position: 4
-description: Entry, Any State, Always, When Done, Ticks In State and Ticks In State vs Variable.
+description: Entry, Any State, Exit, Always, When Done, Exited Via, Ticks In State, Ticks In Sub-Machine and Ticks In State vs Variable.
 ---
 
 # Built-in Nodes
 
-Every graph is offered two states and four conditions of the package's own, whatever its context type.
+Every graph is offered three states and six conditions of the package's own, whatever its context type. Exit, Exited Via and Ticks In Sub-Machine belong to [sub-machines](./sub-machines.md).
 
 ## Entry
 
 **Entry** picks the initial state. Its transitions are checked once, when the machine starts, the same way as any other state's. So `Entry → Dying: Is Dead` before `Entry → Moving: Always` works as you'd expect.
 
-A graph has exactly one Entry, and it needs exactly one Always transition, so the machine always has a state to start in.
+A graph has exactly one Entry, and so does each [sub-machine](./sub-machines.md), where it picks where a caller lands. Each needs exactly one Always transition, so there's always a state to start in.
+
+Derive from Entry and implement `IStateBuilder` to run code as its machine or sub-machine is entered, ticked and left: see [Code for the whole sub-machine](./sub-machines.md#code-for-the-whole-sub-machine).
 
 ## Any State
 
@@ -32,9 +34,9 @@ flowchart LR
 **Always** is Entry's fallback: the state the machine starts in when none of Entry's other rules passes.
 
 * It must be the only condition in its rule.
-* Only Entry can have it, and Entry needs exactly one.
+* Only Entry can have it, and every Entry, the root's and each sub-machine's, needs exactly one.
 
-On any other state, a fallback would be taken on the first tick no other rule passes, so the state would never last. Validation marks Always anywhere but Entry as an error, and points to [When Done](#when-done), the way to leave a state when it's finished.
+On any other state, a fallback would be taken on the first tick no other rule passes, so the state would never last. Validation marks Always anywhere but Entry as an error, and points to [When Done](#when-done), the way to leave a state when it's finished. A sub-machine's box routes its exits with [Exited Via](#exited-via) instead.
 
 Always is checked **last**, whatever order it was drawn in. It's the one exception to [creation order](./the-contract.md#5-when-sibling-rules-pass-together-creation-order-decides).
 
@@ -57,8 +59,23 @@ public override bool IsDone(CharacterContext c, in StateInfo info) => c.Dash.Cov
 
 * It combines with other conditions like any other: `When Done` AND `Grounded` waits for both.
 * On an Any State transition it asks the active state, so `Any State → Idle: When Done` sends every state that finishes to Idle.
-* Entry can't use it: no state has run yet when Entry's rules are checked. Validation marks it as an error.
+* Entry can't use it, the root's or a sub-machine's: no state inside has run yet when Entry's rules are checked. Validation marks it as an error.
+* A sub-machine's box can't use it either: its rules fire from whichever state is active inside, so it would fire as soon as that one finished. A sub-machine is finished when it reaches an [Exit](#exit).
 * When the graph is imported, a When Done rule on a state whose runtime class overrides neither `Progress` nor `IsDone` is reported as a warning in the console. Validation runs no game code, so it can't tell.
+
+## Exit
+
+**Exit** leaves the [sub-machine](./sub-machines.md) it's in. A transition into it continues, in the same tick, through the routes drawn from the sub-machine's box. A sub-machine can have several; rename them in the graph to tell them apart. Validation marks an Exit on the root canvas, which has nothing to exit to.
+
+## Exited Via
+
+**Exited Via** passes while a sub-machine is being left through the Exit it picks. It only works on a transition drawn from a sub-machine's box, where it makes that transition an exit route, checked only when the exit is reached.
+
+* Every exit needs a route whose only condition is Exited Via picking it. A route that tests more is checked before the plain ones, whatever order they were drawn in.
+* Add it from the **Add Condition** menu, which lists the box's exits under **Exited Via**, and change the exit from the dropdown in its row.
+* It follows the Exit itself, so renaming the Exit keeps it attached. Validation marks one with no exit picked, one whose exit was deleted, and one picking another box's exit.
+
+See [Transitions drawn from the box](./sub-machines.md#transitions-drawn-from-the-box).
 
 ## Ticks In State
 
@@ -72,6 +89,10 @@ public override bool IsDone(CharacterContext c, in StateInfo info) => c.Dash.Cov
 On an Any State transition, it reads the active state's ticks.
 
 Validation marks a comparison with a negative number, since a state can't have run for a negative number of ticks.
+
+## Ticks In Sub-Machine
+
+**Ticks In Sub-Machine** compares how many fixed steps a [sub-machine](./sub-machines.md) has been active with a number, without resetting as its states change. On a box's transition or its Any State, it reads that sub-machine's time; on a state's own transition, the time of the sub-machine the state sits in. It can't be used on Entry. See [Time in a sub-machine](./sub-machines.md#time-in-a-sub-machine).
 
 ## Ticks In State vs Variable
 
