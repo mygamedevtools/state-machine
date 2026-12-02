@@ -21,7 +21,8 @@ Graph Toolkit owns authoring. Designers see the toolkit's own states, conditions
 * **Peek, Then Consume**: `Evaluate` tests, `OnTaken` consumes, so input is used up exactly when it causes a transition.
 * **Context Values**: Plain reads like "is attacking" or "health" become Blackboard variables bound to getters, with no condition class each.
 * **A Driver That Installs Itself**: Machines tick right after scripts' `FixedUpdate` and before physics, and present right after scripts' `Update`, all from one loop.
-* **Diagnostics That Name The Problem**: Graph markers for anything the importer would skip, and a warning naming both transitions when two of them overlap.
+* **Diagnostics That Name The Problem**: Graph markers for anything the importer would skip, every error in the console when a graph is saved or upgraded, and a warning naming both transitions when two of them overlap.
+* **Authoring From Code**: Add sub-machines, move states into one keeping what the graph does, and validate a graph from a test.
 * **Live Highlighting**: In play mode, the selected object's graph marks its active state and its progress, the transition just taken, and where it just was, and follows the active state across the canvas.
 * **Works With fixed-input, Without Depending On It**: When [fixed-input](https://fixed-input.mygamedevtools.com) is installed, ticks come from its clock automatically.
 

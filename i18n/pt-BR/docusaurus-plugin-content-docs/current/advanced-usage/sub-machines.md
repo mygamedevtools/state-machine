@@ -23,7 +23,7 @@ Dentro dela, o seu próprio Entry escolhe onde a escalada começa, e duas saída
 
 ```mermaid
 flowchart LR
-    E([Entry]) -->|"At Top Edge"| D[Descend]
+    E([Entry]) -->|"Entered From Ledge"| D[Descend]
     E -->|"Always"| G[Grab]
     G -->|"When Done"| H[Hang]
     D -->|"When Done"| H
@@ -48,17 +48,27 @@ Criar uma submáquina a partir de uma seleção mantém as transições que cruz
 
 * uma transição que levava **para** um dos estados movidos agora entra pelo Entry da submáquina;
 * uma transição que saía **de** um deles agora dispara a partir de todo estado dentro dela (veja [abaixo](#transitions-drawn-from-the-box)).
+
+Por código, `MoveIntoSubMachine` faz a conversão e mantém o que cada transição significava: veja [Autoria por Código](./authoring-from-code.md#moving-states-into-a-sub-machine).
 :::
 
 ## Dentro de uma submáquina {/* #inside-a-sub-machine */}
 
 | Nó | |
 |---|---|
-| **Entry** | Obrigatório, com um fallback Always, como o da raiz. As suas regras escolhem onde quem chama cai, por exemplo lendo um valor de contexto: entrar em Climb pela borda de cima começa em Descend, em qualquer outro lugar em Grab. |
+| **Entry** | Obrigatório, com um fallback Always, como o da raiz. As suas regras escolhem onde quem chama cai: veja [abaixo](#where-a-caller-lands). |
 | **Any State** | Opcional. Vale só para os estados dentro desta submáquina. |
 | **Exit** | Sai da submáquina. Uma submáquina pode ter várias; renomeie-as no grafo para diferenciá-las, como **Top** e **Drop**. |
 
 As saídas são vermelhas, com uma seta saindo de um colchete. No canvas do pai, a própria caixa é verde-azulada.
+
+## Onde quem chama cai {/* #where-a-caller-lands */}
+
+Uma transição para a caixa entra pelo Entry da submáquina, e as regras do Entry escolhem o estado. Elas são verificadas no mesmo tick, como parte da mesma transição:
+
+* **Entered From** encaminha pelo estado que a transição deixou, sem código de jogo: `Entry → Descend: Entered From Ledge` começa a escalada em Descend quando ela é entrada a partir de Ledge, e `Entry → Grab: Always` em Grab vindo de qualquer outro lugar. O menu **Add Condition** lista os estados fora da submáquina em **Entered From**. Ela nomeia o estado deixado mesmo através de Entries aninhados.
+* **Um valor de contexto** encaminha por qualquer coisa que o jogo saiba, como `At Top Edge`.
+* **As suas próprias condições** podem ler `info.Previous`: no Entry de uma submáquina, ele é o estado que a transição está deixando.
 
 ## Transições desenhadas a partir da caixa {/* #transitions-drawn-from-the-box */}
 
@@ -161,4 +171,4 @@ Cada canvas tem o seu próprio Blackboard: as variáveis da raiz não aparecem d
 ## Limites {/* #limits */}
 
 * Só são suportadas submáquinas guardadas no próprio arquivo do grafo, os subgraphs **locais** do Graph Toolkit. A validação pede para desempacotar um subgraph de outro arquivo em um local.
-* Não é possível criar uma submáquina por código: o Graph Toolkit não tem uma API pública para isso.
+* Por código, submáquinas são criadas com a [API de autoria](./authoring-from-code.md) do pacote, já que o Graph Toolkit não tem uma pública. Mover uma caixa para dentro de outra submáquina por código ainda não é suportado.

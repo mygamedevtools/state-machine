@@ -16,6 +16,18 @@ Se o host loga `No state machine assigned`, o campo **State Machine** dele está
 
 Uma [submáquina](./advanced-usage/sub-machines.md) precisa do mesmo: um Entry com uma transição Always. A falta dele é marcada na caixa da submáquina ou no seu Entry.
 
+## Um grafo registra erros depois de salvar ou atualizar {/* #a-graph-logs-errors-after-saving-or-upgrading */}
+
+```
+Assets/Characters/Player.charfsm: 'Hang' can't have an Always transition ('Hang → Over'): only Entry can. To leave the state when it finishes, use When Done.
+```
+
+O importador registra todo erro, então um grafo que uma atualização deixou inválido diz isso assim que é reimportado. Cada erro deixou algo de fora do asset compilado, ou impede a máquina de começar; a mensagem nomeia o estado ou a transição e, dentro de uma submáquina, o caminho dela. Abra o grafo, corrija o marcador e salve.
+
+Antes da 0.5.0, alguns desses erros só eram marcados no grafo, então um grafo que importava em silêncio antes pode registrar um agora. Um comum é uma transição Always saindo de um estado que não é Entry, um erro desde a 0.3.0: para sair de um estado assim que ele rodou uma vez, use Ticks In State ≥ 1; para sair dele quando termina, use [When Done](./advanced-usage/built-in-nodes.md#when-done).
+
+Para encontrar todos os grafos com erros sem abrir cada um, [valide-os por código](./advanced-usage/diagnostics.md#from-code).
+
 ## Uma submáquina sai para o lugar errado, ou lança uma exceção ao sair {/* #a-sub-machine-leaves-to-the-wrong-place-or-throws-when-it-leaves */}
 
 ```
@@ -94,8 +106,9 @@ A integração com o fixed-input só instala o seu relógio quando não há nenh
 Estes problemas estão no Graph Toolkit do beta do Unity `6000.7`, não neste pacote:
 
 * **Uma `NullReferenceException` ao abrir uma janela de grafo.** Ela é lançada dentro do toolkit (`PublicDatabaseProviderImp.get_AvailableVariableTypes`), na primeira janela aberta depois que o Editor inicia e enquanto um asset está sendo importado. A janela funciona mesmo assim, e reabri-la não gera erro.
-* **Um título de estado definido por código não é salvo.** Títulos renomeados no grafo são.
+* **Um título de estado definido por código não é salvo.** Títulos renomeados no grafo são. Use o [`Rename`](./advanced-usage/authoring-from-code.md#titles) do pacote no lugar.
 * **Salvar um grafo que tem uma submáquina loga um aviso:** "The type … SubgraphStateModelImp is being serialized by [SerializeReference], but is missing the [Serializable] attribute". O grafo salva e carrega corretamente.
-* **Não há uma API pública para criar uma submáquina por código,** e o toolkit ignora uma cor definida na caixa de uma submáquina; o pacote colore a caixa na janela no lugar.
+* **Não há uma API pública para criar uma submáquina por código,** nem para definir a comparação de uma condição. Os [métodos de autoria](./advanced-usage/authoring-from-code.md) do pacote fazem as duas coisas através de internals do toolkit.
+* **O toolkit ignora uma cor definida na caixa de uma submáquina;** o pacote colore a caixa na janela no lugar.
 * **Os arquivos de grafo mudam a cada script reload.** Salvar um grafo grava o tipo de cada variável do Blackboard com o nome de assembly do CoreCLR, como `System.Int32, System.Private.CoreLib`. A cada script reload, o `GraphObjectStartupMigrator` do toolkit reescreve os arquivos de grafo no disco com o nome do Mono, `System.Int32, mscorlib`. As duas formas carregam o mesmo tipo. Faça commit dos grafos na forma `mscorlib` que um reload produz, para que só edições reais apareçam como mudanças.
 * **Um grafo é marcado como não salvo sem nada ter sido editado.** Um grafo deixado aberto na janela durante o modo de jogo e os script reloads pode acabar marcado como não salvo, o que pede para salvar ao entrar no modo de jogo. Responder ao pedido de qualquer uma das formas é seguro. Este problema e a reescrita dos nomes de tipo foram reportados à Unity.

@@ -1,11 +1,11 @@
 ---
 sidebar_position: 8
-description: Marcadores no grafo, erros de importação, avisos de sobreposição, e quando cada um roda.
+description: Marcadores no grafo, erros de importação, validação por código, avisos de sobreposição, e quando cada um roda.
 ---
 
 # Diagnósticos
 
-Cada problema é reportado uma vez, no lugar em que pode ser corrigido: no grafo para o que está desenhado, no console para o que só rodar o seu código consegue encontrar, e em runtime para o que só jogar consegue mostrar.
+Cada problema é reportado onde pode ser corrigido: no grafo para o que está desenhado, no console para tudo o que deixa algo de fora do asset compilado, e em runtime para o que só jogar consegue mostrar.
 
 ## No grafo {/* #in-the-graph */}
 
@@ -27,6 +27,7 @@ A validação roda a cada edição e coloca um marcador no estado ou na transiç
 | Uma comparação de variável cuja variável não é um valor de contexto, ou tem o tipo errado | Aviso |
 | Ticks In State contra um número negativo | Aviso |
 | Exited Via sem saída escolhida, escolhendo uma saída deletada ou a de outra caixa, ou usada em qualquer lugar que não seja a transição de uma caixa | Aviso |
+| Entered From sem estado escolhido, escolhendo um estado deletado ou um dentro da sua própria submáquina, ou usada em qualquer lugar que não seja o Entry de uma submáquina | Aviso |
 | Uma segunda transição encaminhando a mesma saída só com Exited Via, que nunca é tomada | Aviso |
 | Duas saídas com o mesmo título em uma submáquina | Aviso |
 | Ticks In Sub-Machine em um Entry | Aviso |
@@ -40,11 +41,19 @@ Entry needs a transition whose only condition is Always, so the machine always h
 
 Uma submáquina é validada junto com o grafo em volta dela, então cada marcador aparece no canvas em que o seu estado ou transição está desenhado.
 
-Enquanto a janela do grafo está aberta, o Graph Toolkit também imprime cada novo marcador no console uma vez, prefixado com o caminho do asset. O importador não os repete, então cada problema é reportado uma vez, e um grafo novo vazio não reporta nada.
+Enquanto a janela do grafo está aberta, o Graph Toolkit também imprime cada novo marcador no console uma vez, prefixado com o caminho do asset.
 
 ## No console {/* #in-the-console */}
 
-O importador reporta o que só rodar o seu código consegue encontrar:
+**Todo erro.** O importador registra cada erro, prefixado com o caminho do asset e, dentro de uma submáquina, o caminho dela. Um erro significa que algo ficou de fora do asset compilado, ou que ele não consegue começar, então um grafo salvo com um nunca fica em silêncio. Nem um que uma atualização do pacote quebra: atualizar reimporta todos os grafos.
+
+```
+Assets/Characters/Player.charfsm: in 'Climb': 'Hang' can't have an Always transition ('Hang → Over'): only Entry can. To leave the state when it finishes, use When Done.
+```
+
+Enquanto a janela está aberta, um erro pode aparecer duas vezes: uma como o marcador do Graph Toolkit, outra da importação. Os avisos ficam no grafo. Um grafo novo que só tem o seu Entry e o seu Any State não reporta nada.
+
+**O que só rodar o seu código consegue encontrar**, também:
 
 * um `Build()` que lança uma exceção, com a mensagem da exceção;
 * um `Build()` que retorna null;
@@ -54,6 +63,18 @@ O importador reporta o que só rodar o seu código consegue encontrar:
 ```
 Assets/Characters/Player.charfsm: Build() on 'Dashing' returned null instead of a runtime state.
 ```
+
+## Por código {/* #from-code */}
+
+`graph.Validate()`, ou `StateMachineGraph.Validate(path)`, retorna tudo o que o importador encontra, avisos incluídos, sem importar. Cada `StateMachineDiagnostic` tem a sua `Message`, `IsError`, o caminho `SubMachine`, e o objeto do Graph Toolkit em que está. Um teste pode manter um grafo livre de erros:
+
+```cs
+[Test]
+public void PlayerGraph_HasNoErrors() =>
+    Assert.IsEmpty(StateMachineGraph.Validate("Assets/Characters/Player.charfsm").Where(d => d.IsError));
+```
+
+Como o importador, ele roda os seus métodos `Build()`, então também reporta um build que lança uma exceção.
 
 ## Em runtime {/* #at-runtime */}
 
