@@ -190,6 +190,15 @@ namespace MyGameDevTools.StateMachine
             return _nodes.Count - 1;
         }
 
+        /// <summary>An Entered From leaf, for a sub-machine's Entry: passes when the transition entering it left <paramref name="state"/>.</summary>
+        public int EnteredFrom(int state)
+        {
+            if (state < 0 || state >= _states.Count)
+                throw new ArgumentOutOfRangeException(nameof(state), state, $"No state with index {state}.");
+            _nodes.Add(new ConditionNode { Kind = ConditionNodeKind.EnteredFrom, Leaf = state });
+            return _nodes.Count - 1;
+        }
+
         /// <summary>A group that passes when all of its children pass. An empty group never passes.</summary>
         public int And(params int[] children) => Group(ConditionNodeKind.And, children);
 
@@ -225,6 +234,8 @@ namespace MyGameDevTools.StateMachine
                 throw new ArgumentException("Entry can't use When Done: no state inside has run yet.", nameof(root));
             if (from.Kind == RuleSource.SourceKind.SubMachine && Contains(root, ConditionNodeKind.WhenDone))
                 throw new ArgumentException("A sub-machine's box can't use When Done: it would fire when any state inside finishes. Lead its states to an Exit instead.", nameof(root));
+            if (from.Kind != RuleSource.SourceKind.Entry && Contains(root, ConditionNodeKind.EnteredFrom))
+                throw new ArgumentException("Entered From only works on a sub-machine's Entry: it names the state the transition into the sub-machine left.", nameof(root));
 
             RuleList list = from.Kind == RuleSource.SourceKind.SubMachine && Contains(root, ConditionNodeKind.ExitedVia)
                 ? _subMachines[from.Index].Routes

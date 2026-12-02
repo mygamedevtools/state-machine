@@ -327,7 +327,9 @@ namespace MyGameDevTools.StateMachine
                     {
                         int subMachine = target.Index;
                         keep = Math.Min(keep, subMachines[subMachine].Depth);
-                        if (!TryPick(typed, subMachines[subMachine].Entry, info, StateInfo.None, PickSource.Entry, subMachine, out target))
+                        // Entry's rules may route by where the transition came from: the state it leaves.
+                        var entryInfo = new StateInfo(info.Tick, info.EnteredTick, _active, StateInfo.None);
+                        if (!TryPick(typed, subMachines[subMachine].Entry, entryInfo, StateInfo.None, PickSource.Entry, subMachine, out target))
                             throw new InvalidOperationException(
                                 $"'{_asset.name}': sub-machine '{subMachines[subMachine].Name}' was entered, but no Entry rule passed and its Entry has no Always fallback.");
                         break;
@@ -471,6 +473,10 @@ namespace MyGameDevTools.StateMachine
 
                 case ConditionNodeKind.ExitedVia:
                     return n.Leaf == _exitingVia;
+
+                case ConditionNodeKind.EnteredFrom:
+                    // While a transition resolves, the state it leaves is still the active one; on Start there's none.
+                    return n.Leaf == _active;
 
                 case ConditionNodeKind.And:
                 {

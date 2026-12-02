@@ -16,7 +16,10 @@ namespace MyGameDevTools.StateMachine
         /// <summary>The step the active state was entered on.</summary>
         public readonly uint EnteredTick;
 
-        /// <summary>In <c>OnEnter</c>, the index of the state that was left, or <see cref="None"/> for the initial state.</summary>
+        /// <summary>
+        /// In <c>OnEnter</c>, the index of the state that was left, or <see cref="None"/> for the initial state. In a
+        /// sub-machine Entry's conditions, the state the transition into the sub-machine is leaving.
+        /// </summary>
         public readonly int Previous;
 
         /// <summary>In <c>OnExit</c>, the index of the state about to be entered, or <see cref="None"/> when the machine stops.</summary>

@@ -116,6 +116,110 @@ namespace MyGameDevTools.StateMachine.Tests
             Assert.AreEqual(2, machine.LastTransitionCount, "Walk → Climb, then Climb's Entry → Descend.");
         }
 
+        [Test]
+        public void EnteredFrom_RoutesAnEntry_ByTheStateTheTransitionLeft()
+        {
+            int walk = State("Walk");
+            int ledge = State("Ledge");
+            int climb = SubMachine("Climb", hooks: false);
+            int grab = State("Grab", climb);
+            int descend = State("Descend", climb);
+            Fallback(RuleSource.EntryOf(Root), To(walk));
+            Rule(From(walk), To(ledge), Flag("to ledge"));
+            Rule(From(walk), Into(climb), Flag("climb"));
+            Rule(From(ledge), Into(climb), Flag("climb"));
+            Rule(RuleSource.EntryOf(climb), To(descend), _builder.And(_builder.EnteredFrom(ledge)));
+            Fallback(RuleSource.EntryOf(climb), To(grab));
+
+            RuntimeStateMachine<RecordingContext> fromWalk = Started();
+            var ledgeContext = new RecordingContext();
+            var fromLedge = new RuntimeStateMachine<RecordingContext>(_asset, ledgeContext);
+            fromLedge.Start(0);
+            fromLedge.Tick(0);
+
+            _context.Flags.Add("climb");
+            fromWalk.Tick(1);
+            ledgeContext.Flags.Add("to ledge");
+            fromLedge.Tick(1);
+            ledgeContext.Flags.Add("climb");
+            fromLedge.Tick(2);
+
+            Assert.AreEqual(grab, fromWalk.ActiveState, "Entered from Walk: the fallback.");
+            Assert.AreEqual(descend, fromLedge.ActiveState, "Entered from Ledge.");
+        }
+
+        [Test]
+        public void EnteredFrom_OnANestedEntry_NamesTheStateLeftOutside()
+        {
+            int walk = State("Walk");
+            int climb = SubMachine("Climb", hooks: false);
+            int hang = State("Hang", climb);
+            int ledge = SubMachine("Ledge", climb, hooks: false);
+            int pull = State("Pull", ledge);
+            int edge = State("Edge", ledge);
+            Fallback(RuleSource.EntryOf(Root), To(walk));
+            Rule(From(walk), Into(climb), Flag("climb"));
+            Rule(From(hang), Into(ledge), Flag("up"));
+            Fallback(RuleSource.EntryOf(climb), Into(ledge));
+            Rule(RuleSource.EntryOf(ledge), To(edge), _builder.And(_builder.EnteredFrom(walk)));
+            Fallback(RuleSource.EntryOf(ledge), To(pull));
+            RuntimeStateMachine<RecordingContext> machine = Started();
+
+            _context.Flags.Add("climb");
+            machine.Tick(1);
+
+            Assert.AreEqual(edge, machine.ActiveState, "Walk → Climb's Entry → Ledge's Entry: the state left is still Walk.");
+        }
+
+        [Test]
+        public void EnteredFrom_NeverPasses_WhenTheMachineStarts()
+        {
+            int idle = State("Idle");
+            int moving = State("Moving");
+            Rule(RuleSource.EntryOf(Root), To(moving), _builder.And(_builder.EnteredFrom(idle)));
+            Fallback(RuleSource.EntryOf(Root), To(idle));
+
+            RuntimeStateMachine<RecordingContext> machine = Run();
+
+            Assert.AreEqual(idle, machine.ActiveState);
+        }
+
+        [Test]
+        public void TheBuilder_RefusesEnteredFrom_AnywhereButAnEntry()
+        {
+            int walk = State("Walk");
+            int run = State("Run");
+
+            Assert.Throws<ArgumentException>(() => Rule(From(walk), To(run), _builder.And(_builder.EnteredFrom(run))));
+        }
+
+        [Test]
+        public void ASubMachinesEntryConditions_SeeTheStateTheTransitionLeft_AsPrevious()
+        {
+            int walk = State("Walk");
+            int climb = SubMachine("Climb", hooks: false);
+            int grab = State("Grab", climb);
+            int descend = State("Descend", climb);
+            Fallback(RuleSource.EntryOf(Root), To(walk));
+            Rule(From(walk), Into(climb), Flag("climb"));
+            Rule(RuleSource.EntryOf(climb), To(descend), _builder.And(_builder.Condition(new PreviousIs(walk))));
+            Fallback(RuleSource.EntryOf(climb), To(grab));
+            RuntimeStateMachine<RecordingContext> machine = Started();
+
+            _context.Flags.Add("climb");
+            machine.Tick(1);
+
+            Assert.AreEqual(descend, machine.ActiveState);
+        }
+
+        [Serializable]
+        sealed class PreviousIs : RuntimeCondition<RecordingContext>
+        {
+            readonly int _state;
+            public PreviousIs(int state) => _state = state;
+            public override bool Evaluate(RecordingContext context, in StateInfo info) => info.Previous == _state;
+        }
+
         // ---- Checks while inside ---------------------------------------------------------------
 
         [Test]

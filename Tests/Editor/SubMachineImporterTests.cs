@@ -44,10 +44,7 @@ namespace MyGameDevTools.StateMachine.Tests
             return state;
         }
 
-        /// <summary>
-        /// An Exit, named by the title Graph Toolkit gives it: "Exit", then "Exit (1)". Authors rename exits in the graph,
-        /// but a title set from code isn't saved (a Graph Toolkit known issue), so tests use the given names.
-        /// </summary>
+        /// <summary>An Exit, named by the title Graph Toolkit gives it: "Exit", then "Exit (1)".</summary>
         static Exit AddExit(GraphStateMachine machine) => Add(machine, new Exit());
 
         static IState Box(GraphStateMachine machine, string name)
@@ -93,14 +90,14 @@ namespace MyGameDevTools.StateMachine.Tests
             return asset;
         }
 
-        List<StateMachineCompiler.Diagnostic> Diagnose()
+        List<StateMachineDiagnostic> Diagnose()
         {
-            var diagnostics = new List<StateMachineCompiler.Diagnostic>();
+            var diagnostics = new List<StateMachineDiagnostic>();
             StateMachineCompiler.Compile(_graph, invokeBuilders: false, diagnostics);
             return diagnostics;
         }
 
-        static void AssertReported(List<StateMachineCompiler.Diagnostic> diagnostics, string fragment, bool isError, object context = null)
+        static void AssertReported(List<StateMachineDiagnostic> diagnostics, string fragment, bool isError, object context = null)
         {
             bool found = diagnostics.Any(d => d.Message.Contains(fragment) && d.IsError == isError && (context == null || ReferenceEquals(d.Context, context)));
             Assert.IsTrue(found, $"Expected {(isError ? "an error" : "a warning")} containing \"{fragment}\". Got:\n{string.Join("\n", diagnostics)}");
@@ -367,6 +364,10 @@ namespace MyGameDevTools.StateMachine.Tests
             ITransition always = Connect(climb, hang, over, Always());
 
             AssertReported(Diagnose(), "only Entry can. To leave the state when it finishes, use When Done", isError: true, context: always);
+
+            StateMachineDiagnostic reported = Diagnose().First(d => ReferenceEquals(d.Context, always));
+            Assert.AreEqual("Climb", reported.SubMachine);
+            StringAssert.StartsWith("in 'Climb': ", reported.Describe());
         }
 
         [Test]
@@ -435,9 +436,95 @@ namespace MyGameDevTools.StateMachine.Tests
             NamedState over = climb.GetStates().OfType<NamedState>().First(s => s.Option<string>(NamedState.NameOption) == "Over");
             Connect(climb, hang, over, new TicksInStateVariableCondition { Value = health.ID });
 
-            List<StateMachineCompiler.Diagnostic> diagnostics = Diagnose();
+            List<StateMachineDiagnostic> diagnostics = Diagnose();
 
             Assert.IsFalse(diagnostics.Any(d => d.Message.Contains("Ticks In State vs Variable")), string.Join("\n", diagnostics));
+        }
+
+        [Test]
+        public void EnteredFrom_RoutesASubMachinesEntry_ByWhereItWasEnteredFrom()
+        {
+            (IState climbBox, GraphStateMachine climb) = BuildTraversal();
+            Entry entry = climb.GetStates().OfType<Entry>().Single();
+            NamedState over = climb.GetStates().OfType<NamedState>().First(s => s.Option<string>(NamedState.NameOption) == "Over");
+            NamedState fallState = _graph.GetStates().OfType<NamedState>().First(s => s.Option<string>(NamedState.NameOption) == "Fall");
+            ITransition fromFall = Connect(climb, entry, over, new EnteredFromCondition { Value = fallState.ID });
+            Connect(_graph, fallState, climbBox, Flag("climb"));
+            Assert.IsFalse(Diagnose().Any(d => ReferenceEquals(d.Context, fromFall)), string.Join("\n", Diagnose()));
+
+            StateMachineAsset asset = Import();
+            var context = new RecordingContext();
+            var machine = new RuntimeStateMachine<RecordingContext>(asset, context);
+            machine.Start(0);
+            machine.Tick(0);
+            context.Flags.Add("climb");
+            machine.Tick(1);
+            Assert.AreEqual("Hang", LogName(asset, machine.ActiveState), "Entered from Walk: Entry's Always.");
+
+            context.Flags.Remove("climb");
+            context.Flags.Add("down");
+            machine.Tick(2);
+            Assert.AreEqual("Fall", LogName(asset, machine.ActiveState));
+
+            context.Flags.Remove("down");
+            context.Flags.Add("climb");
+            machine.Tick(3);
+            Assert.AreEqual("Over", LogName(asset, machine.ActiveState), "Entered from Fall.");
+        }
+
+        [Test]
+        public void EnteredFrom_OffersEveryStateOutsideTheSubMachine_ByPath()
+        {
+            (IState climbBox, GraphStateMachine climb) = BuildTraversal();
+
+            List<EnteredFromCondition.Candidate> candidates = EnteredFromCondition.Candidates((StateMachineGraph)climb);
+
+            CollectionAssert.AreEquivalent(
+                _graph.GetStates().OfType<NamedState>().Select(s => s.Title),
+                candidates.Select(c => c.Path),
+                "The root's states, but not Hang or Over, which are inside, nor Entry, Any State, Exits or boxes.");
+            Assert.IsNull(EnteredFromCondition.SubMachineOf(_graph.GetStates().OfType<Entry>().Single().GetOutgoingTransitions().First()),
+                "The root's Entry isn't a sub-machine's.");
+        }
+
+        [Test]
+        public void EnteredFrom_OnTheRootEntry_IsSkipped()
+        {
+            BuildTraversal();
+            Entry entry = _graph.GetStates().OfType<Entry>().Single();
+            NamedState walk = Named(_graph, "Run");
+            ITransition wrong = Connect(_graph, entry, walk, new EnteredFromCondition { Value = walk.ID });
+
+            AssertReported(Diagnose(), "this Entry runs when the machine starts", isError: false, context: wrong);
+        }
+
+        [Test]
+        public void EnteredFrom_NamingAStateInsideTheSubMachine_IsSkipped()
+        {
+            (_, GraphStateMachine climb) = BuildTraversal();
+            Entry entry = climb.GetStates().OfType<Entry>().Single();
+            NamedState hang = climb.GetStates().OfType<NamedState>().First(s => s.Option<string>(NamedState.NameOption) == "Hang");
+            NamedState over = climb.GetStates().OfType<NamedState>().First(s => s.Option<string>(NamedState.NameOption) == "Over");
+            ITransition wrong = Connect(climb, entry, over, new EnteredFromCondition { Value = hang.ID });
+
+            AssertReported(Diagnose(), "which is inside 'Climb'", isError: false, context: wrong);
+        }
+
+        [Test]
+        public void AddContextValues_OnASubMachinesCanvas_GivesItVariablesItsConditionsBind()
+        {
+            (_, GraphStateMachine climb) = BuildTraversal();
+            var inside = (StateMachineGraph)climb;
+            CollectionAssert.IsNotEmpty(StateMachineCanvasMenu.Missing(inside), "A sub-machine's Blackboard starts empty.");
+
+            StateMachineCanvasMenu.AddMissing(inside);
+
+            CollectionAssert.IsEmpty(StateMachineCanvasMenu.Missing(inside));
+            IVariable health = climb.GetVariables().Single(v => v.Name == "Health");
+            NamedState hang = climb.GetStates().OfType<NamedState>().First(s => s.Option<string>(NamedState.NameOption) == "Hang");
+            NamedState over = climb.GetStates().OfType<NamedState>().First(s => s.Option<string>(NamedState.NameOption) == "Over");
+            ITransition low = Connect(climb, hang, over, Condition.CreateVariableCondition(health, 3, ConditionComparison.Less));
+            Assert.IsFalse(Diagnose().Any(d => ReferenceEquals(d.Context, low)), string.Join("\n", Diagnose()));
         }
 
         [Test]
