@@ -83,6 +83,7 @@ namespace MyGameDevTools.StateMachine
         readonly List<RuntimeCondition> _conditions = new List<RuntimeCondition>();
         readonly List<ValueLeaf> _values = new List<ValueLeaf>();
         readonly List<TickLeaf> _ticks = new List<TickLeaf>();
+        readonly List<Hash128> _enteredVia = new List<Hash128>();
 
         public Hash128 GraphId { get; set; }
 
@@ -199,6 +200,19 @@ namespace MyGameDevTools.StateMachine
             return _nodes.Count - 1;
         }
 
+        /// <summary>
+        /// An Entered Via leaf, for a sub-machine's Entry: passes when the sub-machine is entered through the rule, or
+        /// fallback, added with <paramref name="transitionId"/>.
+        /// </summary>
+        public int EnteredVia(Hash128 transitionId)
+        {
+            if (!transitionId.isValid)
+                throw new ArgumentException("An Entered Via leaf needs the ID of the transition it names.", nameof(transitionId));
+            _enteredVia.Add(transitionId);
+            _nodes.Add(new ConditionNode { Kind = ConditionNodeKind.EnteredVia, Leaf = _enteredVia.Count - 1 });
+            return _nodes.Count - 1;
+        }
+
         /// <summary>A group that passes when all of its children pass. An empty group never passes.</summary>
         public int And(params int[] children) => Group(ConditionNodeKind.And, children);
 
@@ -236,6 +250,8 @@ namespace MyGameDevTools.StateMachine
                 throw new ArgumentException("A sub-machine's box can't use When Done: it would fire when any state inside finishes. Lead its states to an Exit instead.", nameof(root));
             if (from.Kind != RuleSource.SourceKind.Entry && Contains(root, ConditionNodeKind.EnteredFrom))
                 throw new ArgumentException("Entered From only works on a sub-machine's Entry: it names the state the transition into the sub-machine left.", nameof(root));
+            if (from.Kind != RuleSource.SourceKind.Entry && Contains(root, ConditionNodeKind.EnteredVia))
+                throw new ArgumentException("Entered Via only works on a sub-machine's Entry: it names a transition into the sub-machine.", nameof(root));
 
             RuleList list = from.Kind == RuleSource.SourceKind.SubMachine && Contains(root, ConditionNodeKind.ExitedVia)
                 ? _subMachines[from.Index].Routes
@@ -308,7 +324,7 @@ namespace MyGameDevTools.StateMachine
                 GraphId, _stateNames.ToArray(), _stateIds.ToArray(), _states.ToArray(), _stateSubMachines.ToArray(),
                 stateRules, subMachines, paths.ToArray(), hooks, _exits.ToArray(),
                 rules.ToArray(), _nodes.ToArray(), _children.ToArray(), _conditions.ToArray(),
-                _values.ToArray(), Values, _ticks.ToArray());
+                _values.ToArray(), Values, _ticks.ToArray(), _enteredVia.ToArray());
             return asset;
         }
 
