@@ -65,9 +65,12 @@ namespace MyGameDevTools.StateMachine.Editor
         /// such as one from Any State.</item>
         /// <item>Variable conditions keep working: the sub-machine's Blackboard gets a variable of the same name for
         /// each, which binds to the same context value.</item>
+        /// <item>Every state keeps the order of its transitions, which is their priority, inside the box and out. The
+        /// toolkit's move would sort a moved state's transitions by target, put a transition into the box last, and
+        /// drop a second transition between the same two moved states.</item>
         /// </list>
         /// <para>
-        /// The moved states get new IDs. Call it outside any undo recording: it records its own steps, so undoing it
+        /// The moved states get new IDs, and so do transitions redrawn to keep their order. Call it outside any undo recording: it records its own steps, so undoing it
         /// takes several steps. Save the graph afterwards.
         /// </para>
         /// </remarks>

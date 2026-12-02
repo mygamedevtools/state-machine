@@ -106,6 +106,16 @@ namespace MyGameDevTools.StateMachine.Editor
             s_createSubgraphNode.Invoke(model, new[] { subgraph, position, default(Hash128), Enum.Parse(s_spawnFlags, "Default") });
         }
 
+        /// <summary>Throws unless <see cref="CreateSubMachineFromStates"/> can run: lets a caller check before it edits anything.</summary>
+        internal static void RequireSubMachineFromStates()
+        {
+            Require(s_stateMachineModel, "StateMachine.m_Implementation");
+            Require(s_stateModel, "State.GetImplementation");
+            Require(s_createLocalSubgraph, "GraphModel.CreateLocalSubgraph");
+            Require(s_createSubgraphNodeFromSelection, "GraphModel.CreateSubgraphNodeFromSelection");
+            Require(s_graphElementModel, "GraphElementModel");
+        }
+
         /// <summary>
         /// What "Create Local Subgraph" does with a selection: the states and the transitions between them move into a
         /// new local subgraph, keeping their options and conditions under new IDs, and transitions that crossed the
@@ -113,9 +123,7 @@ namespace MyGameDevTools.StateMachine.Editor
         /// </summary>
         internal static void CreateSubMachineFromStates(Unity.GraphToolkit.Editor.StateMachine parent, IReadOnlyList<State> states, string name, Vector2 position)
         {
-            Require(s_createLocalSubgraph, "GraphModel.CreateLocalSubgraph");
-            Require(s_createSubgraphNodeFromSelection, "GraphModel.CreateSubgraphNodeFromSelection");
-            Require(s_graphElementModel, "GraphElementModel");
+            RequireSubMachineFromStates();
 
             object model = ModelOf(parent);
             Type listType = typeof(List<>).MakeGenericType(s_graphElementModel);
