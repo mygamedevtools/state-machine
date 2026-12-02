@@ -352,7 +352,7 @@ namespace MyGameDevTools.StateMachine
                         if (!routed)
                             throw new InvalidOperationException(
                                 $"'{_asset.name}': '{subMachines[subMachine].Name}' was left through Exit '{_asset.Exits[exit].Name}', " +
-                                "but nothing leads on from it: give its box an Always transition, or one with Exited Via.");
+                                $"but no route from its box passed: give the box a transition whose only condition is Exited Via '{_asset.Exits[exit].Name}'.");
                         break;
                     }
                 }

@@ -215,9 +215,8 @@ tick. Turn on **Can Transition To Self** on an Any State node to let its transit
 example so a new hit restarts a stagger. A graph can have several Any State nodes, each with its own setting.
 
 **Always** is Entry's fallback: the state the machine starts in when none of Entry's other rules passes. It must
-be the only condition in its rule. Only Entry, and a sub-machine's box, where it routes exits, can have it: both
-take it at a moment, never on every tick. On a state it would be taken on the first tick no other rule passes, so
-the state would never last; to leave a state when it finishes, use When Done.
+be the only condition in its rule, and only Entry can have it. On any other state it would be taken on the first
+tick no other rule passes, so the state would never last; to leave a state when it finishes, use When Done.
 
 **When Done** passes once the active state has finished what it does. The state decides: its runtime class
 overrides `Progress` when it knows its length, such as an attack that lasts thirty ticks, or `IsDone` when it
@@ -275,16 +274,23 @@ Inside a sub-machine:
   rules choose where a caller lands, for example by reading a context value: entering Climb at the top edge starts
   in Descend, anywhere else in Grab.
 - **Any State** (optional) applies only to the states inside this sub-machine.
-- **Exit** leaves the sub-machine. Rename Exit nodes to tell them apart, such as **Top** and **Drop**.
+- **Exit** leaves the sub-machine. Rename Exit nodes to tell them apart, such as **Top** and **Drop**. Exits are
+  red, with an arrow leaving a bracket; the box itself is teal on its parent's canvas.
 
 On the parent canvas, transitions drawn from the box mean:
 
 - **A conditional rule fires from any state inside the sub-machine.** It's an Any State scoped to the box, drawn
   where its target is visible: `Ground → Drown: Deep Water` applies whether the character is walking, approaching
   a ledge or waiting at an edge.
-- **A rule with Exited Via** is taken when the sub-machine reaches the Exit with that title, and is never checked
-  otherwise: `Climb → Drop: Exited Via "Drop"`.
-- **Always** is taken when the sub-machine reaches any exit no Exited Via rule handles: `Climb → Ground: Always`.
+- **A rule with Exited Via** routes an exit: it's taken when the sub-machine reaches that Exit, and is never
+  checked otherwise. Add it from the Add Condition menu, which lists the box's exits under **Exited Via**, and change
+  the exit from the dropdown in its row. It follows the Exit by ID, so renaming the Exit keeps its routes attached. Every exit needs one whose only condition is Exited Via, such as
+  `Climb → Ground: Exited Via "Top"` and `Climb → Drop: Exited Via "Drop"`: where that exit leads. A route that
+  tests more, such as `Exited Via "Drop"` AND `Over Water`, is checked first, wherever it was drawn, and the plain
+  one is the default.
+- **When Done can't be used on a box.** A box's rules fire from whichever state is active inside, so When Done
+  would fire as soon as that one finished, Grab before the climb even reached Hang. A sub-machine is finished when
+  its states lead to an Exit.
 
 A transition into a box continues through its Entry, and a transition into an Exit continues through the box's
 routes, in the same tick: the whole chain is one transition, ending in a state, and its conditions all get
@@ -448,11 +454,13 @@ each other. When fixed-input is installed, an extra assembly compiles itself in 
 
 - no Entry, or more than one, on the root canvas or in a sub-machine;
 - an Entry without an Always transition, with more than one, or leading straight to an Exit;
-- an Always transition anywhere but an Entry or a sub-machine's box;
-- a When Done transition on an Entry;
-- an Exit on the root canvas, two Exits with one name, or an Exit nothing leads on from: its box has neither an
-  Always transition nor one with Exited Via naming it;
-- Exited Via naming no Exit of the box, or used anywhere but on a box's transition;
+- an Always transition anywhere but an Entry;
+- a When Done transition on an Entry or on a sub-machine's box;
+- an Exit on the root canvas, two Exits with one title in a sub-machine (a warning), or an Exit nothing is sure to
+  lead on from: its box has no
+  transition whose only condition is Exited Via naming it, or has two, of which only the first is ever taken;
+- Exited Via with no Exit picked, naming a deleted Exit or another box's, or used anywhere but on a box's
+  transition;
 - Ticks In Sub-Machine on an Entry, where the sub-machine hasn't started;
 - an empty rule, which never fires;
 - Always mixed with other conditions in one rule;
@@ -484,7 +492,10 @@ along it. The state just left and the transition taken into it turn tomato and f
 
 In a [sub-machine](#sub-machines), a transition that went through Entry or Exit nodes lights up every one of them,
 on whichever canvas they're drawn. While the window shows a canvas the active state isn't on, such as the root
-while the character is inside Climb, the boxes of the sub-machines around it animate instead.
+while the character is inside Climb, the box of the sub-machine it's in gets the outline instead, with the
+scrolling stripes, since a sub-machine has no length of its own, and a line under its title naming where inside
+the character is, such as `▸ Hang`. Moving between states inside keeps the box marked; leaving it fades the box
+out in tomato, as for a state.
 
 When a state becomes active out of view, the canvas pans to center it, at the same zoom, like the Animator window.
 It only moves when the active state changes, so you can pan around freely while a state is held.

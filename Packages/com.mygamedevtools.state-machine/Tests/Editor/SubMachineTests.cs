@@ -259,7 +259,7 @@ namespace MyGameDevTools.StateMachine.Tests
         // ---- Leaving ---------------------------------------------------------------------------
 
         [Test]
-        public void ExitedVia_RoutesItsExit_AndTheBoxsAlways_TakesTheRest()
+        public void ExitedVia_RoutesEachExit()
         {
             int walk = State("Walk");
             int fall = State("Fall");
@@ -274,7 +274,7 @@ namespace MyGameDevTools.StateMachine.Tests
             Rule(From(hang), To(over), Flag("up"));
             Rule(From(over), RuleTarget.Exit(top), Next());
             Rule(RuleSource.SubMachine(climb), To(fall), _builder.And(_builder.ExitedVia(drop)));
-            Fallback(RuleSource.SubMachine(climb), To(walk));
+            Rule(RuleSource.SubMachine(climb), To(walk), _builder.And(_builder.ExitedVia(top)));
 
             RuntimeStateMachine<RecordingContext> machine = Started();
             _context.Flags.Add("down");
@@ -288,7 +288,7 @@ namespace MyGameDevTools.StateMachine.Tests
             _context.Flags.Add("up");
             machine.Tick(1);
             machine.Tick(2);
-            Assert.AreEqual(walk, machine.ActiveState, "Top isn't routed by name, so the box's Always takes it.");
+            Assert.AreEqual(walk, machine.ActiveState, "Top's route leads to Walk.");
         }
 
         [Test]
@@ -303,13 +303,35 @@ namespace MyGameDevTools.StateMachine.Tests
             Fallback(RuleSource.EntryOf(climb), To(hang));
             Rule(From(hang), RuleTarget.Exit(drop), Flag("down"));
             Rule(RuleSource.SubMachine(climb), To(fall), _builder.And(_builder.ExitedVia(drop), _builder.Condition(new FlagCondition("tired"))));
-            Fallback(RuleSource.SubMachine(climb), To(walk));
+            Rule(RuleSource.SubMachine(climb), To(walk), _builder.And(_builder.ExitedVia(drop)));
             RuntimeStateMachine<RecordingContext> machine = Started();
 
             _context.Flags.Add("tired");
             machine.Tick(1);
 
             Assert.AreEqual(hang, machine.ActiveState, "A rule with Exited Via waits for its exit, even when its other conditions pass.");
+        }
+
+        [Test]
+        public void AnExitsPlainRoute_IsCheckedLast_WhereverItWasDrawn()
+        {
+            int walk = State("Walk");
+            int swim = State("Swim");
+            int climb = SubMachine("Climb", hooks: false);
+            int hang = State("Hang", climb);
+            int drop = _builder.AddExit(climb, "Drop");
+            Fallback(RuleSource.EntryOf(Root), Into(climb));
+            Fallback(RuleSource.EntryOf(climb), To(hang));
+            Rule(From(hang), RuleTarget.Exit(drop), Flag("down"));
+            Rule(RuleSource.SubMachine(climb), To(walk), _builder.And(_builder.ExitedVia(drop))); // drawn first
+            Rule(RuleSource.SubMachine(climb), To(swim), _builder.And(_builder.ExitedVia(drop), _builder.Condition(new FlagCondition("water"))));
+            RuntimeStateMachine<RecordingContext> machine = Started();
+
+            _context.Flags.Add("down");
+            _context.Flags.Add("water");
+            machine.Tick(1);
+
+            Assert.AreEqual(swim, machine.ActiveState, "The route that tests more comes first; Exited Via alone is the default.");
         }
 
         [Test]
@@ -347,7 +369,7 @@ namespace MyGameDevTools.StateMachine.Tests
             Fallback(RuleSource.EntryOf(ground), To(approach));
             Fallback(RuleSource.EntryOf(climb), To(grab));
             Rule(From(approach), RuleTarget.Exit(toClimb), Flag("reached"));
-            Fallback(RuleSource.SubMachine(ground), Into(climb));
+            Rule(RuleSource.SubMachine(ground), Into(climb), _builder.And(_builder.ExitedVia(toClimb)));
             RuntimeStateMachine<RecordingContext> machine = Started();
 
             _context.Flags.Add("reached");
@@ -516,7 +538,7 @@ namespace MyGameDevTools.StateMachine.Tests
             b.SetFallback(RuleSource.EntryOf(ledge), RuleTarget.State(hang));
             b.AddRule(RuleSource.SubMachine(ledge), RuleTarget.State(over), b.And(b.TicksInSubMachine(ValueComparison.GreaterOrEqual, 1, ledge)));
             b.AddRule(RuleSource.State(over), RuleTarget.Exit(top), b.And(b.TicksInState(ValueComparison.GreaterOrEqual, 1)));
-            b.SetFallback(RuleSource.SubMachine(climb), RuleTarget.State(walk));
+            b.AddRule(RuleSource.SubMachine(climb), RuleTarget.State(walk), b.And(b.ExitedVia(top)));
             return b.Build("Silent");
         }
 
@@ -542,7 +564,9 @@ namespace MyGameDevTools.StateMachine.Tests
             Assert.Throws<ArgumentException>(() => Rule(From(hang), To(shimmy), _builder.And(_builder.ExitedVia(drop))), "Exited Via belongs on a box's rule.");
             Assert.Throws<ArgumentException>(() => _builder.AddExit(Root, "Out"));
             Assert.Throws<ArgumentException>(() => Rule(RuleSource.EntryOf(climb), To(hang), _builder.And(_builder.WhenDone())), "Nothing inside has run yet.");
-            Assert.Throws<ArgumentException>(() => Fallback(From(hang), To(shimmy)), "Only Entry and boxes have fallbacks.");
+            Assert.Throws<ArgumentException>(() => Fallback(From(hang), To(shimmy)), "Only Entry has a fallback.");
+            Assert.Throws<ArgumentException>(() => Fallback(RuleSource.SubMachine(climb), To(walk)), "A box routes its exits with Exited Via.");
+            Assert.Throws<ArgumentException>(() => Rule(RuleSource.SubMachine(climb), To(walk), _builder.And(_builder.WhenDone())), "When Done on a box would fire when any state inside finishes.");
         }
     }
 }

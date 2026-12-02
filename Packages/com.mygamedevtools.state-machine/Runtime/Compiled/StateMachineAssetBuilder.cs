@@ -34,10 +34,11 @@ namespace MyGameDevTools.StateMachine
 
     /// <summary>Assembles a <see cref="StateMachineAsset"/>. Used by the importer, and by tests to build machines without a graph.</summary>
     /// <remarks>
-    /// Rules are added in evaluation order. A fallback is stored apart from the conditional rules and is only
-    /// taken when none of them passes, whatever order it was added in. Only Entry and a sub-machine's box have one;
-    /// no state does. The root machine is sub-machine <see cref="Root"/>; <see cref="AddSubMachine"/> nests others
-    /// inside it.
+    /// Rules are added in evaluation order. Entry's fallback is stored apart from its conditional rules and is only
+    /// taken when none of them passes, whatever order it was added in; nothing else has one. A sub-machine's exit
+    /// routes are checked with the ones that test something besides Exited Via first, so an exit's plain route,
+    /// Exited Via alone, is its default wherever it was drawn. The root machine is sub-machine <see cref="Root"/>;
+    /// <see cref="AddSubMachine"/> nests others inside it.
     /// </remarks>
     internal sealed class StateMachineAssetBuilder
     {
@@ -222,6 +223,8 @@ namespace MyGameDevTools.StateMachine
                 throw new ArgumentException("Exited Via only works on a rule drawn from a sub-machine's box.", nameof(root));
             if (from.Kind == RuleSource.SourceKind.Entry && Contains(root, ConditionNodeKind.WhenDone))
                 throw new ArgumentException("Entry can't use When Done: no state inside has run yet.", nameof(root));
+            if (from.Kind == RuleSource.SourceKind.SubMachine && Contains(root, ConditionNodeKind.WhenDone))
+                throw new ArgumentException("A sub-machine's box can't use When Done: it would fire when any state inside finishes. Lead its states to an Exit instead.", nameof(root));
 
             RuleList list = from.Kind == RuleSource.SourceKind.SubMachine && Contains(root, ConditionNodeKind.ExitedVia)
                 ? _subMachines[from.Index].Routes
@@ -237,17 +240,18 @@ namespace MyGameDevTools.StateMachine
             SetFallback(Source(from), RuleTarget.State(to), transitionId);
 
         /// <summary>
-        /// Where Entry (<see cref="RuleSource.EntryOf"/>) goes when none of its conditional rules passes, or where a
-        /// sub-machine's box (<see cref="RuleSource.SubMachine"/>) goes when one of its exits is reached and no exit
-        /// route passes. States and Any State have no fallback.
+        /// Where a machine's or sub-machine's Entry (<see cref="RuleSource.EntryOf"/>) goes when none of its
+        /// conditional rules passes. Nothing else has a fallback.
         /// </summary>
         public void SetFallback(RuleSource from, RuleTarget to, Hash128 transitionId = default)
         {
             CheckTarget(from, to);
-            if (from.Kind == RuleSource.SourceKind.AnyState || from.Kind == RuleSource.SourceKind.State)
-                throw new ArgumentException("Only Entry and a sub-machine's box have a fallback. To leave a state when it finishes, add a When Done rule.", nameof(from));
+            if (from.Kind == RuleSource.SourceKind.SubMachine)
+                throw new ArgumentException("A sub-machine's box has no fallback: route each of its exits with a rule whose only condition is Exited Via.", nameof(from));
+            if (from.Kind != RuleSource.SourceKind.Entry)
+                throw new ArgumentException("Only Entry has a fallback. To leave a state when it finishes, add a When Done rule.", nameof(from));
 
-            RuleList list = from.Kind == RuleSource.SourceKind.SubMachine ? _subMachines[from.Index].Routes : ListOf(from);
+            RuleList list = ListOf(from);
             list.Fallback = to;
             list.FallbackId = transitionId;
         }
@@ -280,7 +284,7 @@ namespace MyGameDevTools.StateMachine
                     Entry = Flatten(data.Entry, rules),
                     AnyState = Flatten(data.AnyState, rules),
                     Edges = Flatten(data.Edges, rules),
-                    Routes = Flatten(data.Routes, rules),
+                    Routes = Flatten(PlainRoutesLast(data.Routes), rules),
                 };
                 paths.AddRange(path);
                 hooks[i] = data.Hooks;
@@ -302,6 +306,29 @@ namespace MyGameDevTools.StateMachine
             var set = new RuleSet { First = into.Count, Count = source.Rules.Count, Fallback = source.Fallback, FallbackTransitionId = source.FallbackId };
             into.AddRange(source.Rules);
             return set;
+        }
+
+        /// <summary>The routes testing something besides Exited Via, then the plain ones, each group in the order added.</summary>
+        RuleList PlainRoutesLast(RuleList routes)
+        {
+            var ordered = new RuleList();
+            ordered.Rules.AddRange(routes.Rules.FindAll(r => !IsPlainRoute(r.Root)));
+            ordered.Rules.AddRange(routes.Rules.FindAll(r => IsPlainRoute(r.Root)));
+            return ordered;
+        }
+
+        bool IsPlainRoute(int root) => PlainRouteExit(root) != StateInfo.None;
+
+        /// <summary>
+        /// The exit a route's condition names when it's Exited Via alone, sure to pass when that exit is reached;
+        /// otherwise <see cref="StateInfo.None"/>.
+        /// </summary>
+        internal int PlainRouteExit(int root)
+        {
+            ConditionNode n = _nodes[root];
+            while ((n.Kind == ConditionNodeKind.And || n.Kind == ConditionNodeKind.Or) && n.Count == 1)
+                n = _nodes[_children[n.First]];
+            return n.Kind == ConditionNodeKind.ExitedVia ? n.Leaf : StateInfo.None;
         }
 
         static RuleSource Source(int from) => from switch

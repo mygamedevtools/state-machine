@@ -32,10 +32,7 @@ namespace MyGameDevTools.StateMachine
         public override string ToString() => $"{Kind} {Index}";
     }
 
-    /// <summary>
-    /// A set of rules: a range of conditional rules, then at most one fallback. Only Entry and a sub-machine's exit
-    /// routes have a fallback, taken at a moment (the start, an exit reached), never on every tick.
-    /// </summary>
+    /// <summary>A set of rules: a range of conditional rules, then, for an Entry only, its fallback.</summary>
     [Serializable]
     internal struct RuleSet
     {
@@ -46,8 +43,8 @@ namespace MyGameDevTools.StateMachine
         public int Count;
 
         /// <summary>
-        /// Where an <c>Always</c> rule leads, taken only when no conditional rule passes: Entry's, or a box's for its
-        /// exits. <see cref="RuleTarget.IsNone"/> for every other set, which has none.
+        /// Where an Entry's <c>Always</c> rule leads, taken only when no conditional rule passes;
+        /// <see cref="RuleTarget.IsNone"/> for every other set, which has none.
         /// </summary>
         public RuleTarget Fallback;
 
@@ -183,7 +180,7 @@ namespace MyGameDevTools.StateMachine
         /// <summary>The conditional rules drawn from its box without Exited Via: checked while any state inside it is active.</summary>
         public RuleSet Edges;
 
-        /// <summary>The rules drawn from its box with Exited Via, and its box's Always as fallback: checked when one of its exits is reached.</summary>
+        /// <summary>The rules drawn from its box with Exited Via: checked when one of its exits is reached, plain routes last.</summary>
         public RuleSet Routes;
 
         /// <summary>Nesting depth: 0 for the root.</summary>

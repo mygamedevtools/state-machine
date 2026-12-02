@@ -97,6 +97,12 @@ namespace MyGameDevTools.StateMachine.Editor
         static uint? s_exitTicks;
         static readonly ActiveStateDecoration s_decoration = new ActiveStateDecoration();
 
+        /// <summary>The mark on the box of the sub-machine the active state sits in, when that box is on the canvas shown.</summary>
+        static readonly ActiveStateDecoration s_boxDecoration = new ActiveStateDecoration(box: true);
+
+        static readonly List<ActiveStateDecoration.Target> s_boxTargets = new List<ActiveStateDecoration.Target>();
+        static uint s_shownBoxTick = uint.MaxValue;
+
         /// <summary>Each transition's authored look, by the state it leaves, as <see cref="StateMachineStyle"/> draws it.</summary>
         static readonly Dictionary<Hash128, Look> s_restLooks = new Dictionary<Hash128, Look>();
 
@@ -204,6 +210,7 @@ namespace MyGameDevTools.StateMachine.Editor
                 s_shownLooks.Clear();
                 s_fades.Clear();
                 s_decoration.Clear();
+                s_boxDecoration.Clear();
                 return;
             }
 
@@ -223,7 +230,7 @@ namespace MyGameDevTools.StateMachine.Editor
             if (!s_hasState)
                 return;
 
-            bool animate = !s_decoration.IsShown && EditorApplication.timeSinceStartup - s_stateShownAt >= FallbackSeconds;
+            bool animate = !s_decoration.IsShown && !s_boxDecoration.IsShown && EditorApplication.timeSinceStartup - s_stateShownAt >= FallbackSeconds;
             if (animate == s_stateAnimates)
                 return;
 
@@ -333,6 +340,20 @@ namespace MyGameDevTools.StateMachine.Editor
             s_exitTicks = LiveProgress.ExitTicks(asset, machine.ActiveState, machine.Context);
             int canvas = asset.GetSubMachineOf(machine.ActiveState);
             s_decoration.Show(asset.name, canvas == 0 ? null : asset.GetSubMachineName(canvas), asset.GetStateName(machine.ActiveState));
+
+            // Each box around the state, innermost first, with what's inside it: whichever is on the canvas shown is marked.
+            s_boxTargets.Clear();
+            string inside = asset.GetStateName(machine.ActiveState);
+            for (int subMachine = canvas; subMachine > 0; subMachine = asset.GetParentSubMachine(subMachine))
+            {
+                int parent = asset.GetParentSubMachine(subMachine);
+                string name = asset.GetSubMachineName(subMachine);
+                s_boxTargets.Add(new ActiveStateDecoration.Target(parent == 0 ? null : asset.GetSubMachineName(parent), name, inside));
+                inside = name + " › " + inside;
+            }
+
+            s_boxDecoration.ShowBox(asset.name, s_boxTargets);
+            s_shownBoxTick = uint.MaxValue;
         }
 
         /// <summary>Whether the active state was entered within the last <see cref="MomentSeconds"/> of game time.</summary>
@@ -438,6 +459,17 @@ namespace MyGameDevTools.StateMachine.Editor
         /// <summary>Moves the active state's progress bar once per tick, and puts the decoration back if its view was rebuilt.</summary>
         static void ShowProgress(IDrivenStateMachine machine)
         {
+            // A sub-machine has no length of its own, so its box always shows the held stripes, running on through moves
+            // between the states inside it.
+            uint now = StateMachineDriver.Clock.Tick;
+            uint stripePeriod = (uint)Mathf.Max(1, Mathf.RoundToInt(StripeSeconds / Time.fixedDeltaTime));
+            if (now != s_shownBoxTick || !s_boxDecoration.IsShown)
+            {
+                s_shownBoxTick = now;
+                s_boxDecoration.Refresh();
+                s_boxDecoration.SetHeld(LiveProgress.Phase(now, stripePeriod));
+            }
+
             var info = new StateInfo(StateMachineDriver.Clock.Tick, machine.EnteredTick, StateInfo.None, StateInfo.None);
             uint ticks = info.TicksInState;
             if (ticks == s_shownProgressTick && s_decoration.IsShown)
@@ -489,14 +521,10 @@ namespace MyGameDevTools.StateMachine.Editor
 
             AddLooks(ids, new Look(StateMachineStyle.TransitionColor, StateMachineStyle.TransitionArrowColor, StateMachineStyle.TransitionWidth));
 
-            // Only Entries and boxes have fallbacks, their Always rules.
+            // Only Entries have fallbacks, their Always rules.
             foreach (CompiledSubMachine subMachine in asset.SubMachines)
-            {
                 if (subMachine.Entry.HasFallback && subMachine.Entry.FallbackTransitionId.isValid)
                     s_dashedIds.Add(subMachine.Entry.FallbackTransitionId);
-                if (subMachine.Routes.HasFallback && subMachine.Routes.FallbackTransitionId.isValid)
-                    s_dashedIds.Add(subMachine.Routes.FallbackTransitionId);
-            }
         }
 
         static void AddLooks(HashSet<Hash128> ids, Look look)
@@ -544,6 +572,9 @@ namespace MyGameDevTools.StateMachine.Editor
             }
 
             s_decoration.Clear();
+            s_boxDecoration.Clear();
+            s_boxTargets.Clear();
+            s_shownBoxTick = uint.MaxValue;
             s_context = null;
             s_graphId = default;
             s_machine = null;

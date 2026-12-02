@@ -103,8 +103,8 @@ namespace MyGameDevTools.StateMachine.Editor
             readonly List<Canvas> _canvases = new List<Canvas>();
             readonly HashSet<Hash128> _visited = new HashSet<Hash128>();
 
-            /// <summary>Per sub-machine, the exits some Exited Via on its box names.</summary>
-            readonly Dictionary<int, HashSet<int>> _routedExits = new Dictionary<int, HashSet<int>>();
+            /// <summary>Per exit, the transitions from its box whose only condition is Exited Via naming it.</summary>
+            readonly Dictionary<int, List<ITransition>> _plainRoutes = new Dictionary<int, List<ITransition>>();
 
             readonly string _context;
             IReadOnlyList<ContextValueDefinition> _values;
@@ -247,12 +247,10 @@ namespace MyGameDevTools.StateMachine.Editor
                         continue;
                     }
 
+                    // Routes follow exits by ID, so two with one title still work; they just can't be told apart.
                     string name = exit.Name;
                     if (canvas.ExitsByName.ContainsKey(name))
-                    {
-                        Error($"'{canvas.Name}' already has an Exit named '{name}'. Give each exit its own name.", exit);
-                        continue;
-                    }
+                        Warning($"'{canvas.Name}' already has an Exit titled '{name}'. Rename one, so its routes and its row can be told apart.", exit);
 
                     int index = _builder.AddExit(canvas.SubMachine, name);
                     canvas.ExitsByName[name] = index;
@@ -401,11 +399,11 @@ namespace MyGameDevTools.StateMachine.Editor
                             if (source.Kind == RuleSource.SourceKind.AnyState)
                                 Error($"Any State can't have an Always transition ('{label}'): it would fire from every state on every tick.", transition);
                             else if (source.Kind == RuleSource.SourceKind.State)
-                                Error($"'{from.Title}' can't have an Always transition ('{label}'): only Entry and a sub-machine's box can. To leave the state when it finishes, use When Done.", transition);
+                                Error($"'{from.Title}' can't have an Always transition ('{label}'): only Entry can. To leave the state when it finishes, use When Done.", transition);
+                            else if (source.Kind == RuleSource.SourceKind.SubMachine)
+                                Error($"'{from.Title}' can't have an Always transition ('{label}'): only Entry can. Route each of its exits with a transition whose only condition is Exited Via.", transition);
                             else if (hasFallback)
-                                Error(source.Kind == RuleSource.SourceKind.SubMachine
-                                    ? $"'{from.Title}' has more than one Always transition. Keep one: it's where every exit not routed by Exited Via goes."
-                                    : $"{(canvas.Box == null ? "Entry" : $"The Entry of '{canvas.Name}'")} has more than one Always transition. Keep one: it's the only one ever taken.", transition);
+                                Error($"{(canvas.Box == null ? "Entry" : $"The Entry of '{canvas.Name}'")} has more than one Always transition. Keep one: it's the only one ever taken.", transition);
                             else
                             {
                                 _builder.SetFallback(source, target, transition.ID);
@@ -420,6 +418,12 @@ namespace MyGameDevTools.StateMachine.Editor
                             if (source.Kind == RuleSource.SourceKind.Entry)
                             {
                                 Error($"Entry can't use When Done ('{label}'): no state {(canvas.Box == null ? "has run" : $"inside '{canvas.Name}' has run")} yet, so nothing can be done. Use Always or another condition.", transition);
+                                continue;
+                            }
+
+                            if (source.Kind == RuleSource.SourceKind.SubMachine)
+                            {
+                                Error($"'{label}' can't use When Done: on a box it asks whichever state is active inside '{from.Title}', so it fires as soon as that one finishes. To leave '{from.Title}' when it's finished, lead its states to an Exit.", transition);
                                 continue;
                             }
 
@@ -444,29 +448,41 @@ namespace MyGameDevTools.StateMachine.Editor
                         }
 
                         _builder.AddRule(source, target, node, canTransitionToSelf, transition.ID);
+
+                        int plainExit = source.Kind == RuleSource.SourceKind.SubMachine ? _builder.PlainRouteExit(node) : StateInfo.None;
+                        if (plainExit != StateInfo.None)
+                        {
+                            if (!_plainRoutes.TryGetValue(plainExit, out List<ITransition> routes))
+                                _plainRoutes[plainExit] = routes = new List<ITransition>();
+                            routes.Add(transition);
+                        }
                     }
                 }
 
                 return hasFallback;
             }
 
-            /// <summary>Every exit needs somewhere to go: the box's Always, or an Exited Via naming it.</summary>
+            /// <summary>
+            /// Every exit needs somewhere it's sure to go: a transition from its box whose only condition is Exited Via
+            /// naming it. Routes that test more come first, so that one is the exit's default; a second is never taken.
+            /// </summary>
             void CheckExitsAreRouted()
             {
                 foreach (Canvas canvas in _canvases)
                 {
-                    if (canvas.Box == null || canvas.Exits.Count == 0)
-                        continue;
-
-                    bool hasAlways = canvas.Box.GetOutgoingTransitions().Any(t => TryTarget(t.ToState, out _) && t.GetRules().Any(r => r.Enabled && IsFallback(r)));
-                    if (hasAlways)
-                        continue;
-
-                    _routedExits.TryGetValue(canvas.SubMachine, out HashSet<int> routed);
                     foreach (Exit exit in canvas.Exits)
                     {
-                        if (_exits.TryGetValue(exit, out int index) && (routed == null || !routed.Contains(index)))
-                            Error($"Nothing leaves '{canvas.Name}' through Exit '{exit.Name}'. Give the '{canvas.Name}' box an Always transition, or one with Exited Via '{exit.Name}'.", exit);
+                        if (canvas.Box == null || !_exits.TryGetValue(exit, out int index))
+                            continue;
+
+                        if (!_plainRoutes.TryGetValue(index, out List<ITransition> routes))
+                        {
+                            Error($"Nothing is sure to leave '{canvas.Name}' through Exit '{exit.Name}'. Give the '{canvas.Name}' box a transition whose only condition is Exited Via '{exit.Name}'.", exit);
+                            continue;
+                        }
+
+                        for (int i = 1; i < routes.Count; i++)
+                            Warning($"'{canvas.Name} → {routes[i].ToState?.Title}' routes Exit '{exit.Name}' with Exited Via alone, like '{canvas.Name} → {routes[0].ToState?.Title}', which was created first and is always taken instead.", routes[i]);
                     }
                 }
             }
@@ -571,20 +587,32 @@ namespace MyGameDevTools.StateMachine.Editor
                     return false;
                 }
 
-                string name = condition.Value?.Trim() ?? string.Empty;
-                if (!box.ExitsByName.TryGetValue(name, out int exit))
+                if (!condition.Value.isValid)
                 {
-                    problem = box.ExitsByName.Count == 0
-                        ? $"'{box.Name}' has no Exit, so Exited Via '{name}' never passes. Add an Exit named '{name}' inside it."
-                        : $"'{box.Name}' has no Exit named '{name}'. Its exits: {string.Join(", ", box.ExitsByName.Keys.Select(k => $"'{k}'"))}.";
+                    problem = box.Exits.Count == 0
+                        ? $"'{box.Name}' has no Exit yet. Add one inside it, then pick it in Exited Via's row."
+                        : "Exited Via has no Exit: pick one in its row.";
                     return false;
                 }
 
-                if (!_routedExits.TryGetValue(box.SubMachine, out HashSet<int> routed))
-                    _routedExits[box.SubMachine] = routed = new HashSet<int>();
-                routed.Add(exit);
+                // The condition follows the Exit by ID, so renaming the Exit keeps it attached.
+                Exit exit = box.Exits.FirstOrDefault(e => e.ID == condition.Value);
+                if (exit == null)
+                {
+                    Canvas other = _canvases.FirstOrDefault(c => c.Exits.Any(e => e.ID == condition.Value));
+                    problem = other != null
+                        ? $"Exited Via names Exit '{other.Exits.First(e => e.ID == condition.Value).Name}' of '{other.Name}', not one of '{box.Name}': pick another in its row."
+                        : "Exited Via names an Exit that was deleted: pick another in its row.";
+                    return false;
+                }
 
-                node = _builder.ExitedVia(exit);
+                if (!_exits.TryGetValue(exit, out int index))
+                {
+                    problem = $"Exit '{exit.Name}' couldn't be compiled (see the problem on it).";
+                    return false;
+                }
+
+                node = _builder.ExitedVia(index);
                 problem = null;
                 return true;
             }

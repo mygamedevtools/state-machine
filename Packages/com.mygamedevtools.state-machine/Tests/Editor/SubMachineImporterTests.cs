@@ -82,7 +82,7 @@ namespace MyGameDevTools.StateMachine.Tests
 
         static ICondition Flag(string flag) => new FlagConditionNode { Value = flag };
         static ICondition Always() => new AlwaysCondition();
-        static ICondition ExitedVia(string exit) => new ExitedViaCondition { Value = exit };
+        static ICondition ExitedVia(Exit exit) => new ExitedViaCondition { Value = exit.ID };
 
         StateMachineAsset Import()
         {
@@ -106,7 +106,7 @@ namespace MyGameDevTools.StateMachine.Tests
             Assert.IsTrue(found, $"Expected {(isError ? "an error" : "a warning")} containing \"{fragment}\". Got:\n{string.Join("\n", diagnostics)}");
         }
 
-        /// <summary>Root: Entry → Walk, Walk → Climb [climb], Climb exits to Fall via its first exit (Drop), otherwise back to Walk.</summary>
+        /// <summary>Root: Entry → Walk, Walk → Climb [climb]; Climb's first exit (Drop) leads to Fall, its second (Top) back to Walk.</summary>
         (IState climbBox, GraphStateMachine climb) BuildTraversal()
         {
             Entry entry = Add(_graph, new Entry());
@@ -129,8 +129,8 @@ namespace MyGameDevTools.StateMachine.Tests
             Connect(climb, hang, drop, Flag("down"));
             Connect(climb, hang, over, Flag("up"));
             Connect(climb, over, top, new TicksInStateCondition { Value = 1 }); // Equal, the default: the tick after entering
-            Connect(_graph, climbBox, fall, ExitedVia(drop.Name));
-            Connect(_graph, climbBox, walk, Always());
+            Connect(_graph, climbBox, fall, ExitedVia(drop));
+            Connect(_graph, climbBox, walk, ExitedVia(top));
             return (climbBox, climb);
         }
 
@@ -179,7 +179,7 @@ namespace MyGameDevTools.StateMachine.Tests
         }
 
         [Test]
-        public void TheBoxsAlways_TakesExitsThatNoExitedViaNames()
+        public void EachExit_LeadsWhereItsExitedViaRouteSays()
         {
             BuildTraversal();
             var context = new RecordingContext();
@@ -234,18 +234,94 @@ namespace MyGameDevTools.StateMachine.Tests
             Connect(climb, inner, hang, Always());
             Connect(climb, hang, drop, Flag("down"));
 
-            AssertReported(Diagnose(), $"Nothing leaves 'Climb' through Exit '{drop.Name}'", isError: true, context: drop);
+            AssertReported(Diagnose(), $"Nothing is sure to leave 'Climb' through Exit '{drop.Name}'", isError: true, context: drop);
         }
 
         [Test]
-        public void ExitedVia_NamingNoExit_SkipsTheRule()
+        public void ExitedVia_WithNoExitPicked_SkipsTheRule()
+        {
+            (IState climbBox, _) = BuildTraversal();
+            NamedState stand = Named(_graph, "Stand");
+            ITransition unpicked = Connect(_graph, climbBox, stand, new ExitedViaCondition());
+
+            AssertReported(Diagnose(), "Exited Via has no Exit: pick one in its row", isError: false, context: unpicked);
+        }
+
+        [Test]
+        public void ExitedVia_NamingADeletedExit_SkipsTheRule()
         {
             (IState climbBox, GraphStateMachine climb) = BuildTraversal();
+            Exit gone = AddExit(climb);
             NamedState stand = Named(_graph, "Stand");
-            ITransition misnamed = Connect(_graph, climbBox, stand, ExitedVia("Dorp"));
-            string exits = string.Join(", ", climb.GetStates().OfType<Exit>().Select(e => $"'{e.Name}'"));
+            ITransition stale = Connect(_graph, climbBox, stand, ExitedVia(gone));
+            climb.UndoBeginRecordStateMachine("Delete exit");
+            climb.RemoveState(gone);
+            climb.UndoEndRecordStateMachine();
 
-            AssertReported(Diagnose(), $"'Climb' has no Exit named 'Dorp'. Its exits: {exits}.", isError: false, context: misnamed);
+            AssertReported(Diagnose(), "Exited Via names an Exit that was deleted", isError: false, context: stale);
+        }
+
+        [Test]
+        public void ExitedVia_NamingAnotherBoxsExit_SkipsTheRule()
+        {
+            (IState climbBox, GraphStateMachine climb) = BuildTraversal();
+            Exit climbExit = climb.GetStates().OfType<Exit>().First();
+            IState swimBox = Box(_graph, "Swim");
+            GraphStateMachine swim = TestSubMachines.Inside(swimBox);
+            Entry swimEntry = Add(swim, new Entry());
+            NamedState paddle = Named(swim, "Paddle");
+            Connect(swim, swimEntry, paddle, Always());
+            NamedState stand = Named(_graph, "Stand");
+            ITransition wrong = Connect(_graph, swimBox, stand, ExitedVia(climbExit));
+
+            AssertReported(Diagnose(), $"Exited Via names Exit '{climbExit.Name}' of 'Climb', not one of 'Swim'", isError: false, context: wrong);
+        }
+
+        [Test]
+        public void TheRow_OffersTheBoxsExits_AndWritesTheChosenOnesId()
+        {
+            (IState climbBox, GraphStateMachine climb) = BuildTraversal();
+            Exit[] exits = climb.GetStates().OfType<Exit>().OrderBy(e => e.Name, System.StringComparer.Ordinal).ToArray();
+            ITransition route = climbBox.GetOutgoingTransitions().First(t => ((IGroupCondition)t.GetRule(0).RootCondition).Get(0) is ExitedViaCondition c && c.Value == exits[0].ID);
+            var condition = (ExitedViaCondition)((IGroupCondition)route.GetRule(0).RootCondition).Get(0);
+
+            // Graph Toolkit creates and initializes the row itself; Initialize is an explicit interface member.
+            var view = new ExitedViaConditionView();
+            System.Type userView = typeof(ConditionView<ExitedViaCondition>).GetInterfaces().Single(i => i.Name == "IUserConditionView");
+            userView.GetMethod("Initialize").Invoke(view, new object[] { condition, new FakeConditionView() });
+            view.OnViewBuilt();
+
+            CollectionAssert.AreEqual(exits.Select(e => e.Name).ToArray(), view.Field.choices, "The box's exits, in title order.");
+            Assert.AreEqual(exits[0].Name, view.Field.value, "Shows the referenced exit's current title.");
+
+            view.Pick(1);
+            Assert.AreEqual(exits[1].ID, condition.Value, "Picking an exit stores its ID.");
+        }
+
+        [Test]
+        public void TheRow_ShowsMissing_WhenTheExitIsDeleted()
+        {
+            (IState climbBox, GraphStateMachine climb) = BuildTraversal();
+            Exit gone = AddExit(climb);
+            var condition = new ExitedViaCondition { Value = gone.ID };
+            NamedState stand = Named(_graph, "Stand");
+            Connect(_graph, climbBox, stand, condition);
+            var view = new ExitedViaConditionView();
+            System.Type userView = typeof(ConditionView<ExitedViaCondition>).GetInterfaces().Single(i => i.Name == "IUserConditionView");
+            userView.GetMethod("Initialize").Invoke(view, new object[] { condition, new FakeConditionView() });
+            view.OnViewBuilt();
+
+            climb.UndoBeginRecordStateMachine("Delete exit");
+            climb.RemoveState(gone);
+            climb.UndoEndRecordStateMachine();
+            view.Refresh();   // scheduled every 250 ms while the row is in a panel
+
+            Assert.AreEqual(ExitedViaConditionView.Missing, view.Field.value);
+        }
+
+        sealed class FakeConditionView : IConditionView
+        {
+            public UnityEngine.UIElements.VisualElement Root { get; } = new UnityEngine.UIElements.VisualElement();
         }
 
         [Test]
@@ -255,7 +331,7 @@ namespace MyGameDevTools.StateMachine.Tests
             NamedState idle = Named(_graph, "Idle");
             NamedState moving = Named(_graph, "Moving");
             Connect(_graph, entry, idle, Always());
-            ITransition wrong = Connect(_graph, idle, moving, ExitedVia("Drop"));
+            ITransition wrong = Connect(_graph, idle, moving, new ExitedViaCondition());
 
             AssertReported(Diagnose(), "Exited Via only works on a transition leaving a sub-machine's box", isError: false, context: wrong);
         }
@@ -290,7 +366,51 @@ namespace MyGameDevTools.StateMachine.Tests
             NamedState over = climb.GetStates().OfType<NamedState>().First(s => s.Option<string>(NamedState.NameOption) == "Over");
             ITransition always = Connect(climb, hang, over, Always());
 
-            AssertReported(Diagnose(), "only Entry and a sub-machine's box can", isError: true, context: always);
+            AssertReported(Diagnose(), "only Entry can. To leave the state when it finishes, use When Done", isError: true, context: always);
+        }
+
+        [Test]
+        public void AnExitRoutedOnlyWithMoreConditions_IsAnError()
+        {
+            (IState climbBox, GraphStateMachine climb) = BuildTraversal();
+            Exit top = climb.GetStates().OfType<Exit>().Last();
+            ITransition plain = _graph.GetStates().First(s => s is ISubgraphState).GetOutgoingTransitions().First(t => t.ToState is NamedState n && n.Option<string>(NamedState.NameOption) == "Walk");
+            _graph.UndoBeginRecordStateMachine("Remove the plain route");
+            ((IGroupCondition)plain.GetRule(0).RootCondition).Add(Flag("rested"));
+            _graph.UndoEndRecordStateMachine();
+
+            AssertReported(Diagnose(), $"Nothing is sure to leave 'Climb' through Exit '{top.Name}'", isError: true, context: top);
+        }
+
+        [Test]
+        public void ASecondPlainRoute_ForOneExit_IsReported()
+        {
+            (IState climbBox, GraphStateMachine climb) = BuildTraversal();
+            Exit top = climb.GetStates().OfType<Exit>().Last();
+            NamedState stand = Named(_graph, "Stand");
+            ITransition again = Connect(_graph, climbBox, stand, ExitedVia(top));
+
+            AssertReported(Diagnose(), "which was created first and is always taken instead", isError: false, context: again);
+        }
+
+        [Test]
+        public void Always_OnABox_IsAnError()
+        {
+            (IState climbBox, _) = BuildTraversal();
+            NamedState stand = Named(_graph, "Stand");
+            ITransition always = Connect(_graph, climbBox, stand, Always());
+
+            AssertReported(Diagnose(), "Route each of its exits with a transition whose only condition is Exited Via", isError: true, context: always);
+        }
+
+        [Test]
+        public void WhenDone_OnABox_IsAnError()
+        {
+            (IState climbBox, _) = BuildTraversal();
+            NamedState stand = Named(_graph, "Stand");
+            ITransition done = Connect(_graph, climbBox, stand, new WhenDoneCondition());
+
+            AssertReported(Diagnose(), "lead its states to an Exit", isError: true, context: done);
         }
 
         [Test]
