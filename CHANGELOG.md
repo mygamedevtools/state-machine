@@ -1,5 +1,12 @@
 # Changelog
 
+# [0.4.0](https://github.com/mygamedevtools/state-machine/compare/0.3.0...0.4.0) (2026-12-02)
+
+
+### Features
+
+* add sub-machines ([#5](https://github.com/mygamedevtools/state-machine/issues/5)) ([0126cc8](https://github.com/mygamedevtools/state-machine/commit/0126cc87b48126ab7f3b36c66c252789ea307b86))
+
 # [0.3.0](https://github.com/mygamedevtools/state-machine/compare/0.2.0...0.3.0) (2026-12-01)
 
 
