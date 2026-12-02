@@ -143,11 +143,7 @@ namespace MyGameDevTools.StateMachine.Tests
             ((IGroupCondition)authored.Rule.RootCondition).Add(condition);
             authored.Graph.UndoEndRecordStateMachine();
 
-            // Condition<T>.Comparison is read-only from code; set it the way its dropdown does.
-            FieldInfo field = typeof(Condition).GetField("m_Implementation", BindingFlags.Instance | BindingFlags.NonPublic);
-            Assert.IsNotNull(field, "Graph Toolkit's Condition no longer has m_Implementation; update this test helper.");
-            object implementation = field.GetValue(condition);
-            implementation.GetType().GetProperty("Comparison").SetValue(implementation, comparison);
+            condition.SetComparison(comparison);
             return condition;
         }
 
@@ -162,16 +158,16 @@ namespace MyGameDevTools.StateMachine.Tests
             return machine;
         }
 
-        static List<StateMachineCompiler.Diagnostic> Diagnose(Authored authored)
+        static List<StateMachineDiagnostic> Diagnose(Authored authored)
         {
-            var diagnostics = new List<StateMachineCompiler.Diagnostic>();
+            var diagnostics = new List<StateMachineDiagnostic>();
             StateMachineCompiler.Compile(authored.Graph, invokeBuilders: false, diagnostics);
             return diagnostics;
         }
 
         static void AssertReports(Authored authored, string expected)
         {
-            List<StateMachineCompiler.Diagnostic> diagnostics = Diagnose(authored);
+            List<StateMachineDiagnostic> diagnostics = Diagnose(authored);
             Assert.IsTrue(diagnostics.Any(d => d.Message.Contains(expected)), $"Expected '{expected}' in:\n" + string.Join("\n", diagnostics.Select(d => d.Message)));
         }
 

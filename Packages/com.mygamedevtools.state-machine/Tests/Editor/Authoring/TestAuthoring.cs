@@ -14,6 +14,13 @@ namespace MyGameDevTools.StateMachine.Tests
     [ScriptedImporter(1, TestGraph.Extension)]
     public sealed class TestGraphImporter : StateMachineImporter<TestGraph> { }
 
+    /// <summary>A graph declared without sub-machine support.</summary>
+    [Serializable, StateMachine(Extension)]
+    public sealed class TestFlatGraph : StateMachineGraph<RecordingContext>
+    {
+        public const string Extension = "smtestflatgraph";
+    }
+
     /// <summary>A state whose runtime counterpart logs under the name set in its option.</summary>
     [Serializable]
     public sealed class NamedState : State, IStateBuilder<RecordingContext>

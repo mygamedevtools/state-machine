@@ -70,6 +70,28 @@ namespace MyGameDevTools.StateMachine.Editor
             }
         }
 
+        /// <summary>Every problem the importer finds in this graph, warnings included, without importing it.</summary>
+        /// <remarks>
+        /// It compiles the whole graph from its root, even when called on a sub-machine, and runs the game's
+        /// <c>Build()</c> methods as the importer does, so it also reports a build that throws. Use it in a test to
+        /// keep a graph clean:
+        /// <code>Assert.IsEmpty(StateMachineGraph.Validate("Assets/Characters/Player.charfsm").Where(d =&gt; d.IsError));</code>
+        /// </remarks>
+        public IReadOnlyList<StateMachineDiagnostic> Validate()
+        {
+            var diagnostics = new List<StateMachineDiagnostic>();
+            StateMachineCompiler.Compile(FindRoot(), invokeBuilders: true, diagnostics);
+            return diagnostics;
+        }
+
+        /// <summary>Loads the graph stored at <paramref name="assetPath"/> and returns every problem the importer finds in it.</summary>
+        public static IReadOnlyList<StateMachineDiagnostic> Validate(string assetPath)
+        {
+            StateMachineGraph graph = StateMachineDatabase.LoadStateMachine<StateMachineGraph>(assetPath)
+                ?? throw new ArgumentException($"'{assetPath}' isn't a state machine graph.", nameof(assetPath));
+            return graph.Validate();
+        }
+
         /// <summary>Styles the graph, and reports on it every problem the importer would skip or reject.</summary>
         /// <remarks>
         /// A sub-machine is a graph of its own that Graph Toolkit validates separately, but its problems often depend
@@ -81,10 +103,10 @@ namespace MyGameDevTools.StateMachine.Editor
             StateMachineStyle.Apply(this);
 
             StateMachineGraph root = FindRoot();
-            var diagnostics = new List<StateMachineCompiler.Diagnostic>();
+            var diagnostics = new List<StateMachineDiagnostic>();
             StateMachineCompiler.Compile(root, invokeBuilders: false, diagnostics);
 
-            foreach (StateMachineCompiler.Diagnostic diagnostic in diagnostics)
+            foreach (StateMachineDiagnostic diagnostic in diagnostics)
             {
                 // Without a state or transition to attach to, a message only reaches the console, on every edit.
                 if (diagnostic.Context == null || !BelongsHere(diagnostic.Context, root))
@@ -98,7 +120,7 @@ namespace MyGameDevTools.StateMachine.Editor
         }
 
         /// <summary>The graph this one is stored in: itself, unless it's a sub-machine, which lives in its root graph's file.</summary>
-        StateMachineGraph FindRoot()
+        internal StateMachineGraph FindRoot()
         {
             if (AssetGuid != default)
                 return this;
