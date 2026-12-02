@@ -277,8 +277,14 @@ Inside a sub-machine:
   rules choose where a caller lands. **Entered From** routes by the state the transition left, with no game code:
   `Entry → Descend: Entered From "Ledge"` with `Entry → Grab: Always` starts a climb entered from Ledge in Descend,
   and in Grab from anywhere else. Add it from the Add Condition menu, which lists the states outside the
-  sub-machine under **Entered From**. It names the state left even through nested Entries. Entry's rules can
-  also read a context value, or, in your own conditions, `info.Previous`, the state being left.
+  sub-machine under **Entered From**. It names the state left even through nested Entries. **Entered Via** routes
+  by the transition into the box instead, the incoming counterpart of Exited Via: when Grab has two transitions into
+  Ledge, `Entry → Climb Over: Entered Via "Grab → Ledge #1"` sends the first one to Climb Over while the second
+  lands wherever Always leads. It can also name a transition from Any State, from the canvas's Entry or from
+  another box, which Entered From can't. Add it from the Add Condition menu, which lists the transitions into the
+  box under **Entered Via**. It follows the transition by ID, so redrawing that transition detaches it, and the
+  import reports it. Entry's rules can also read a context value, or, in your own conditions, `info.Previous`,
+  the state being left.
 - **Any State** (optional) applies only to the states inside this sub-machine.
 - **Exit** leaves the sub-machine. Rename Exit nodes to tell them apart, such as **Top** and **Drop**. Exits are
   red, with an arrow leaving a bracket; the box itself is teal on its parent's canvas.
@@ -474,6 +480,10 @@ each other. When fixed-input is installed, an extra assembly compiles itself in 
   transition;
 - Entered From with no state picked, naming a deleted state or one inside its own sub-machine, or used anywhere
   but on a sub-machine's Entry;
+- Entered Via with no transition picked, naming one that was deleted, redrawn or no longer leads into the box, or
+  used anywhere but on a sub-machine's Entry;
+- a sub-machine's Entry rule that's never taken, because an earlier one tests only the same way in, such as a
+  second `Entered From "Grab"` (a warning);
 - Ticks In Sub-Machine on an Entry, where the sub-machine hasn't started;
 - an empty rule, which never fires;
 - Always mixed with other conditions in one rule;
@@ -638,9 +648,10 @@ StateMachineDatabase.SaveStateMachine(graph);
 - Transitions between the moved states move with them, conditions and all.
 - A transition from a moved state to one outside now leads to an Exit named after its target, with the same
   rules, and the box routes that Exit there with Exited Via. It still fires only from its own state.
-- A transition into a moved state now enters the box. The new Entry leads to that state with Always, or, when
-  callers led to different states, routes each one with Entered From. `Notes` names any way in it can't tell
-  apart, such as one from Any State.
+- A transition into a moved state now enters the box, in the same place in its caller's list. The new Entry leads
+  to that state with Always, or, when callers led to different states, routes each caller with Entered From. A way
+  in Entered From can't tell apart, such as one of a caller's ways to different states, or one from Any State,
+  an Entry or a box, gets its own route with Entered Via.
 - Variable conditions keep working: the sub-machine's Blackboard gets a copy of each variable they use.
 - Every state keeps the order of its transitions, so their priority is unchanged, inside the box and out.
 

@@ -193,6 +193,91 @@ namespace MyGameDevTools.StateMachine.Tests
             Assert.Throws<ArgumentException>(() => Rule(From(walk), To(run), _builder.And(_builder.EnteredFrom(run))));
         }
 
+        static readonly Hash128 ClimbVia = Hash128.Compute("Walk → Climb #1");
+        static readonly Hash128 PullVia = Hash128.Compute("Walk → Climb #2");
+        static readonly Hash128 AnyVia = Hash128.Compute("Any State → Climb");
+
+        [Test]
+        public void EnteredVia_RoutesAnEntry_ByTheTransitionThatEnteredIt()
+        {
+            int walk = State("Walk");
+            int climb = SubMachine("Climb", hooks: false);
+            int grab = State("Grab", climb);
+            int over = State("Over", climb);
+            Fallback(RuleSource.EntryOf(Root), To(walk));
+            _builder.AddRule(From(walk), Into(climb), Flag("climb"), transitionId: ClimbVia);
+            _builder.AddRule(From(walk), Into(climb), Flag("pull"), transitionId: PullVia);
+            Rule(RuleSource.EntryOf(climb), To(over), _builder.And(_builder.EnteredVia(PullVia)));
+            Fallback(RuleSource.EntryOf(climb), To(grab));
+
+            RuntimeStateMachine<RecordingContext> climbing = Started();
+            var pullContext = new RecordingContext();
+            var pulling = new RuntimeStateMachine<RecordingContext>(_asset, pullContext);
+            pulling.Start(0);
+            pulling.Tick(0);
+
+            _context.Flags.Add("climb");
+            climbing.Tick(1);
+            pullContext.Flags.Add("pull");
+            pulling.Tick(1);
+
+            Assert.AreEqual(grab, climbing.ActiveState, "Entered through Walk's first transition: the fallback.");
+            Assert.AreEqual(over, pulling.ActiveState, "Entered through Walk's second transition.");
+        }
+
+        [Test]
+        public void EnteredVia_NamesATransitionFromAnyState()
+        {
+            int walk = State("Walk");
+            int climb = SubMachine("Climb", hooks: false);
+            int grab = State("Grab", climb);
+            int over = State("Over", climb);
+            Fallback(RuleSource.EntryOf(Root), To(walk));
+            _builder.AddRule(From(walk), Into(climb), Flag("climb"), transitionId: ClimbVia);
+            _builder.AddRule(RuleSource.AnyStateOf(Root), Into(climb), Flag("pull"), transitionId: AnyVia);
+            Rule(RuleSource.EntryOf(climb), To(over), _builder.And(_builder.EnteredVia(AnyVia)));
+            Fallback(RuleSource.EntryOf(climb), To(grab));
+            RuntimeStateMachine<RecordingContext> machine = Started();
+
+            _context.Flags.Add("pull");
+            machine.Tick(1);
+
+            Assert.AreEqual(over, machine.ActiveState);
+        }
+
+        [Test]
+        public void EnteredVia_OnANestedEntry_NamesTheTransitionIntoItsOwnBox()
+        {
+            int walk = State("Walk");
+            int climb = SubMachine("Climb", hooks: false);
+            int ledge = SubMachine("Ledge", climb, hooks: false);
+            int pull = State("Pull", ledge);
+            int edge = State("Edge", ledge);
+            Hash128 climbIntoLedge = Hash128.Compute("Climb's Entry → Ledge");
+            Fallback(RuleSource.EntryOf(Root), To(walk));
+            _builder.AddRule(From(walk), Into(climb), Flag("climb"), transitionId: ClimbVia);
+            _builder.SetFallback(RuleSource.EntryOf(climb), Into(ledge), climbIntoLedge);
+            Rule(RuleSource.EntryOf(ledge), To(pull), _builder.And(_builder.EnteredVia(ClimbVia)));
+            Rule(RuleSource.EntryOf(ledge), To(edge), _builder.And(_builder.EnteredVia(climbIntoLedge)));
+            Fallback(RuleSource.EntryOf(ledge), To(pull));
+            RuntimeStateMachine<RecordingContext> machine = Started();
+
+            _context.Flags.Add("climb");
+            machine.Tick(1);
+
+            Assert.AreEqual(edge, machine.ActiveState, "Ledge was entered through Climb's Entry, not Walk's transition into Climb.");
+        }
+
+        [Test]
+        public void TheBuilder_RefusesEnteredVia_AnywhereButAnEntry_OrWithoutATransition()
+        {
+            int walk = State("Walk");
+            int run = State("Run");
+
+            Assert.Throws<ArgumentException>(() => Rule(From(walk), To(run), _builder.And(_builder.EnteredVia(ClimbVia))));
+            Assert.Throws<ArgumentException>(() => _builder.EnteredVia(default));
+        }
+
         [Test]
         public void ASubMachinesEntryConditions_SeeTheStateTheTransitionLeft_AsPrevious()
         {

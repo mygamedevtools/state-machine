@@ -424,6 +424,149 @@ namespace MyGameDevTools.StateMachine.Tests
             CollectionAssert.AreEqual(before, Run(), "The graph after the move.");
         }
 
+        /// <summary>
+        /// Regress's Traversal case: one caller with two ways into the moved states. Grab → Over [Health ≥ 5] first,
+        /// then Grab → Hang [ended]; Descend → Hang [land] is a second caller. Hang and Over each go back to Walk.
+        /// </summary>
+        (NamedState[] moved, NamedState grab) BuildGrab()
+        {
+            Entry entry = Add(_graph, new Entry());
+            NamedState walk = Named("Walk");
+            NamedState grab = Named("Grab");
+            NamedState descend = Named("Descend");
+            NamedState hang = Named("Hang");
+            NamedState over = Named("Over");
+            _graph.UndoBeginRecordStateMachine("Health");
+            IVariable health = _graph.CreateVariable("Health", 0, VariableKind.Local);
+            _graph.UndoEndRecordStateMachine();
+
+            Connect(_graph, entry, walk, new AlwaysCondition());
+            Connect(_graph, walk, grab, Flag("grab"));
+            Connect(_graph, walk, descend, Flag("descend"));
+            Connect(_graph, grab, over, Condition.CreateVariableCondition(health, 5, ConditionComparison.GreaterOrEqual));
+            Connect(_graph, grab, hang, Flag("ended"));
+            Connect(_graph, descend, hang, Flag("land"));
+            Connect(_graph, hang, walk, Flag("back"));
+            Connect(_graph, over, walk, Flag("back"));
+            return (new[] { hang, over }, grab);
+        }
+
+        string[] RunGrab()
+        {
+            StateMachineDatabase.SaveStateMachine(_graph);
+            AssetDatabase.ImportAsset(_path, ImportAssetOptions.ForceUpdate);
+            var context = new RecordingContext { Health = 0 };
+            var machine = new RuntimeStateMachine<RecordingContext>((StateMachineAsset)AssetDatabase.LoadMainAssetAtPath(_path), context);
+            var landed = new System.Collections.Generic.List<string>();
+            machine.Start(0);
+            machine.Tick(0);
+            uint tick = 1;
+            void Step(int health, params string[] flags)
+            {
+                context.Health = health;
+                context.Flags.Clear();
+                context.Flags.UnionWith(flags);
+                machine.Tick(tick++);
+                landed.Add(Active(machine));
+            }
+
+            Step(0, "grab");            // Walk → Grab
+            Step(5);                    // Grab → Over: Health ≥ 5
+            Step(0, "back");            // Over → Walk
+            Step(0, "grab");
+            Step(0, "ended");           // Grab → Hang
+            Step(0, "back");
+            Step(0, "grab");
+            Step(5, "ended");           // Grab → Over, ahead of Hang
+            Step(0, "back");
+            Step(0, "descend");         // Walk → Descend
+            Step(5, "land");            // Descend → Hang, whatever Health is
+            return landed.ToArray();
+        }
+
+        /// <summary>Each transition's target, and its first condition: a flag's name, or the variable it reads.</summary>
+        static string DescribeConditions(IState from) => string.Join(", ", from.GetOutgoingTransitions().Select(t =>
+        {
+            ICondition first = ((IGroupCondition)t.GetRule(0).RootCondition).Get(0);
+            string reads = first is FlagConditionNode flag ? flag.Value : first is IVariableCondition variable ? variable.Variable?.Name : first?.GetType().Name;
+            return $"{(t.ToState is NamedState named ? named.Option<string>(NamedState.NameOption) : t.ToState.Title)} [{reads}]";
+        }));
+
+        [Test]
+        public void MoveIntoSubMachine_ACallerWithSeveralWaysIn_KeepsWhereEachLeads()
+        {
+            (NamedState[] moved, _) = BuildGrab();
+            string[] before = RunGrab();
+            CollectionAssert.AreEqual(
+                new[] { "Grab", "Over", "Walk", "Grab", "Hang", "Walk", "Grab", "Over", "Walk", "Descend", "Hang" },
+                before, "The graph before the move.");
+
+            SubMachineMove move = _graph.MoveIntoSubMachine(moved, "Ledge", new Vector2(400f, 0f));
+
+            Assert.IsEmpty(move.Notes, string.Join("\n", move.Notes));
+            Assert.IsEmpty(_graph.Validate(), string.Join("\n", _graph.Validate()));
+            CollectionAssert.AreEqual(before, RunGrab(), "The graph after the move.");
+            Entry entry = move.Inside.GetStates().OfType<Entry>().Single();
+            Assert.AreEqual("Hang [EnteredViaCondition], Hang [EnteredFromCondition], Over [AlwaysCondition]", DescribeConditions(entry),
+                "Grab's way to Hang by Entered Via, Descend by Entered From, and Grab's way to Over, the first way in, by Always.");
+        }
+
+        [Test]
+        public void MoveIntoSubMachine_AWayInFromAnyState_KeepsWhereItLeads()
+        {
+            Entry entry = Add(_graph, new Entry());
+            AnyState any = Add(_graph, new AnyState());
+            NamedState walk = Named("Walk");
+            NamedState hang = Named("Hang");
+            NamedState over = Named("Over");
+            Connect(_graph, entry, walk, new AlwaysCondition());
+            Connect(_graph, walk, hang, Flag("grab"));
+            Connect(_graph, any, over, Flag("catch"));
+            Connect(_graph, hang, walk, Flag("back"));
+            Connect(_graph, over, walk, Flag("back"));
+
+            string[] Run()
+            {
+                StateMachineDatabase.SaveStateMachine(_graph);
+                AssetDatabase.ImportAsset(_path, ImportAssetOptions.ForceUpdate);
+                var context = new RecordingContext();
+                var machine = new RuntimeStateMachine<RecordingContext>((StateMachineAsset)AssetDatabase.LoadMainAssetAtPath(_path), context);
+                var landed = new System.Collections.Generic.List<string>();
+                machine.Start(0);
+                machine.Tick(0);
+                uint tick = 1;
+                foreach (string flag in new[] { "grab", "back", "catch", "back" })
+                {
+                    context.Flags.Clear();
+                    context.Flags.Add(flag);
+                    machine.Tick(tick++);
+                    landed.Add(Active(machine));
+                }
+
+                return landed.ToArray();
+            }
+
+            string[] before = Run();
+            CollectionAssert.AreEqual(new[] { "Hang", "Walk", "Over", "Walk" }, before, "The graph before the move.");
+
+            SubMachineMove move = _graph.MoveIntoSubMachine(new IState[] { hang, over }, "Ledge", new Vector2(400f, 0f));
+
+            Assert.IsEmpty(move.Notes, string.Join("\n", move.Notes));
+            Assert.IsEmpty(_graph.Validate(), string.Join("\n", _graph.Validate()));
+            CollectionAssert.AreEqual(before, Run(), "The graph after the move.");
+        }
+
+        [Test]
+        public void MoveIntoSubMachine_ACallerWithSeveralWaysIn_KeepsTheirOrder()
+        {
+            (NamedState[] moved, NamedState grab) = BuildGrab();
+            Assert.AreEqual("Over [Health], Hang [ended]", DescribeConditions(grab));
+
+            _graph.MoveIntoSubMachine(moved, "Ledge", new Vector2(400f, 0f));
+
+            Assert.AreEqual("Ledge [Health], Ledge [ended]", DescribeConditions(grab), "Grab still tries the way to Over first.");
+        }
+
         [Test]
         public void MoveIntoSubMachine_RefusesEntryAnyStateAndExit()
         {

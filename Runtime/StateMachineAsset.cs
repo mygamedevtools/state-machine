@@ -30,6 +30,7 @@ namespace MyGameDevTools.StateMachine
         [SerializeReference] RuntimeCondition[] _conditions = Array.Empty<RuntimeCondition>();
         [SerializeField] ValueLeaf[] _values = Array.Empty<ValueLeaf>();
         [SerializeField] TickLeaf[] _ticks = Array.Empty<TickLeaf>();
+        [SerializeField] Hash128[] _enteredVia = Array.Empty<Hash128>();
         [SerializeReference] ContextValues _contextValues;
 
         [NonSerialized] object _typed;
@@ -140,6 +141,9 @@ namespace MyGameDevTools.StateMachine
         internal ValueLeaf[] Values => _values;
         internal TickLeaf[] Ticks => _ticks;
 
+        /// <summary>For each Entered Via leaf, the authored transition into the sub-machine it names.</summary>
+        internal Hash128[] EnteredVia => _enteredVia;
+
         /// <summary>The context values the graph's variable comparisons read, or null when it compares none.</summary>
         internal ContextValues ContextValues => _contextValues;
 
@@ -147,7 +151,7 @@ namespace MyGameDevTools.StateMachine
             Hash128 graphId, string[] stateNames, Hash128[] stateIds, RuntimeState[] states, int[] stateSubMachines,
             RuleSet[] stateRules, CompiledSubMachine[] subMachines, int[] subMachinePaths, RuntimeState[] hooks, CompiledExit[] exits,
             CompiledRule[] rules, ConditionNode[] nodes, int[] children, RuntimeCondition[] conditions,
-            ValueLeaf[] values, ContextValues contextValues, TickLeaf[] ticks)
+            ValueLeaf[] values, ContextValues contextValues, TickLeaf[] ticks, Hash128[] enteredVia)
         {
             _graphId = graphId;
             _stateNames = stateNames;
@@ -165,6 +169,7 @@ namespace MyGameDevTools.StateMachine
             _conditions = conditions;
             _values = values;
             _ticks = ticks;
+            _enteredVia = enteredVia;
             _contextValues = contextValues;
             ClearCaches();
         }
