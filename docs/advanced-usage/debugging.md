@@ -9,14 +9,21 @@ description: Watch a running machine in its graph, and read its values in the in
 
 In play mode, select a GameObject with a `StateMachineHost` and double-click the graph in its **State Machine** field.
 
-* The active state's accent animates.
-* The transition it took last is drawn in green.
+| | Looks like |
+|---|---|
+| **The active state** | Outlined in amber. Its gray strip becomes a progress bar: the progress the state reports through [`Progress`](./built-in-nodes.md#when-done), or else its shortest exit on time alone, such as `Ticks In State ≥ 20`. |
+| **A held state** | One with neither, which stays until something happens, shows amber stripes scrolling along its strip instead. |
+| **The transition just taken** | Bold amber with a pulse running along it, for half a second after the state is entered. |
+| **What was just left** | The state and the transition taken into it turn tomato and fade out over a second. |
+| **Every other transition** | Steps back, dimmed, Any State's included. |
 
-![Ellen's graph in play mode: Combo 2 is active, and the transition from Combo 1 to Combo 2 is drawn in green.](/img/editor/ellen-graph-live.png)
+![Ellen's graph in play mode: Combo 2 is active, outlined in amber, with the transition from Combo 1 in amber. Combo 1 and the transition into it fade out in tomato.](/img/editor/ellen-graph-live.png)
+
+When a state becomes active out of view, the canvas pans to center it, at the same zoom, like the Animator window. It only moves when the active state changes, so you can pan around freely while a state is held, and a pan you start yourself wins.
 
 It follows one machine at a time, the one on the selected GameObject, so a thousand running machines cost nothing here. It only reads the runner, and does nothing while the window is closed.
 
-Turn it off and on from the graph's canvas menu: right-click an empty spot of the canvas and choose **Turn Off Live Highlighting** or **Turn On Live Highlighting**. The setting is kept in the Editor's preferences, so it survives restarts.
+Both are toggled from the graph's canvas menu: right-click an empty spot of the canvas and choose **Turn Off Live Highlighting** or **Stop Following the Active State**, and the same entries turn them back on. The settings are kept in the Editor's preferences, so they survive restarts.
 
 ## The Info section
 

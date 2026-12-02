@@ -9,8 +9,7 @@ Each fixed step, for each machine:
 
 1. **At most one transition.** The runner checks, in this order:
    - every **Any State** transition;
-   - the active state's own transitions, in the order they were created;
-   - the active state's **Always** fallback.
+   - the active state's own transitions, in the order they were created.
 
    The first rule that passes fires: its true conditions get `OnTaken`, the old state gets `OnExit`, the new state gets `OnEnter`.
 2. **The active state's `OnTick`**, for the state now active.
@@ -21,9 +20,7 @@ flowchart LR
     A -->|yes| F[Fire it]
     A -->|no| S{Own rule passes?<br/>in creation order}
     S -->|yes| F
-    S -->|no| W{Always fallback?}
-    W -->|yes| F
-    W -->|no| K
+    S -->|no| K
     F --> O["OnTaken → OnExit → OnEnter"]
     O --> K[Active state's OnTick]
 ```
@@ -45,7 +42,7 @@ The price is that a state ending itself from its own `OnTick` takes effect one t
 
 ## A rule
 
-A transition can hold several **rules**, and a rule several **conditions**, combined with Graph Toolkit's And and Or groups. A transition fires when **any** of its rules passes. So `Landing → Locomotion` can leave after 20 ticks *or* as soon as there is move input, as two rules on one transition.
+A transition can hold several **rules**, and a rule several **conditions**, combined with Graph Toolkit's And and Or groups. A transition fires when **any** of its rules passes. So `Hurt → Locomotion` can leave after 22 ticks *or* as soon as there is move input once the knockback is over, as two rules on one transition.
 
 When a rule fires, `OnTaken` runs only on its conditions that were true: every condition under an And, and the passing ones under an Or. In a rule `Attack Pressed` AND `Ticks In State ≥ 8`, the press gets `OnTaken` and is consumed. Every true condition is found first and only then told, so one condition consuming input can't change which of its siblings counted as true. Plain reads, like Ticks In State and [context values](./context-values.md), have nothing to consume.
 

@@ -63,7 +63,8 @@ public sealed class Dashing : RuntimeState<CharacterContext>
     public override void OnTick(CharacterContext c, in StateInfo info)  => c.Dash.Step(info.TicksInState);
     public override void OnExit(CharacterContext c, in StateInfo info)  => c.Dash.End();
 
-    public override void OnFrame(CharacterContext c, in StateInfo info) => c.Presenter.Play("Dash", info);
+    // O quanto do dash já foi feito, para que uma transição "When Done" possa sair quando ele acabar.
+    public override float? Progress(CharacterContext c, in StateInfo info) => c.Dash.Progress;
 }
 
 [Serializable]
@@ -84,8 +85,10 @@ Uma instância de cada um é construída por nó no grafo e **compartilhada por 
 | `OnTick` | Uma vez por passo fixo enquanto ativo, incluindo o passo em que entrou. Simule aqui. |
 | `OnFrame` | Uma vez por frame renderizado enquanto ativo. Apenas apresentação. |
 | `OnExit` | O estado deixa de estar ativo. `info.Next` é `StateInfo.None` quando a máquina para. |
+| `Progress` | O quanto o estado já avançou no que ele faz, de 0 a 1, ou null. Lido por [When Done](../advanced-usage/built-in-nodes.md#when-done) e pelo destaque ao vivo. Só lê. |
+| `IsDone` | Se o estado terminou, para o When Done. Por padrão, é `Progress` chegar a 1. Só lê. |
 
-Os quatro são opcionais. `OnEnter`, `OnTick` e `OnExit` rodam no passo fixo, então a simulação é a mesma em qualquer frame rate. `OnFrame` roda a cada frame renderizado, para animação e suavização, e nunca muda de estado. Veja [Simulação e Apresentação](../advanced-usage/simulation-and-presentation.md).
+Todos eles são opcionais. `OnEnter`, `OnTick` e `OnExit` rodam no passo fixo, então a simulação é a mesma em qualquer frame rate. `OnFrame` roda a cada frame renderizado, para animação e suavização, e nunca muda de estado. Veja [Simulação e Apresentação](../advanced-usage/simulation-and-presentation.md).
 
 ## 3. Classes de autoria {/* #3-authoring-classes */}
 
@@ -114,6 +117,8 @@ class AttackPressedCondition : Condition, IConditionBuilder<CharacterContext>
     public RuntimeCondition<CharacterContext> Build() => new AttackPressed();
 }
 ```
+
+O Graph Toolkit desenha o seu próprio ícone em um estado que não nomeia um. Para o card simples do pacote, passe `StateMachineStyle.PlainState` como a stylesheet do atributo `[State]`: `State("Combat", null, "Dashing", StateMachineStyle.PlainState)`.
 
 `Build()` roda quando o grafo é importado, então pode ler as opções do estado. `this.Option<T>(name)` lê uma delas, e lança uma exceção nomeando o estado se o nome ou o tipo estiver errado; compartilhe uma `const` entre `OnDefineOptions` e `Build` para que eles não se desencontrem.
 
@@ -161,7 +166,7 @@ Crie um grafo a partir de `Assets/Create/Character State Machine` e abra-o.
 
 1. Adicione um estado **Dashing** e quaisquer outros estados de que o personagem precise.
 2. Dê ao **Entry** uma transição para o primeiro estado, cuja única condição seja **Always**: é ali que a máquina começa.
-3. Desenhe as transições entre os estados e adicione condições a cada uma: **Attack Pressed**, **Ticks In State ≥ 12**, e assim por diante.
+3. Desenhe as transições entre os estados e adicione condições a cada uma: **Attack Pressed**, **Ticks In State ≥ 12**, **When Done**, e assim por diante.
 4. Salve. O importador compila o grafo em um `StateMachineAsset` a cada salvamento.
 
 Tudo o que o importador ignoraria recebe um marcador no estado ou na transição em questão, enquanto você edita. Veja [Diagnósticos](../advanced-usage/diagnostics.md).

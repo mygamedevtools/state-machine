@@ -43,7 +43,7 @@ Ele só é chamado enquanto a máquina está rodando, e apenas para o estado ati
 
 ## O que vai no OnFrame {/* #what-belongs-in-onframe */}
 
-* **Tocar a animação do estado.** Todos os estados do exemplo compartilham um `OnFrame` que toca o seu estado do Animator, e o reinicia quando o estado é reentrado.
+* **Alimentar o Animator.** Parâmetros contínuos, como a velocidade de uma blend tree de locomoção, a cada frame. O que o grafo decidiu, como "no chão" ou "qual golpe do combo", vai no `OnEnter` e no `OnExit`: veja [Controlando um Animator](./driving-an-animator.md).
 * **Suavizar o visual entre passos.** O corpo simulado se move uma vez por passo; um filho visual é desenhado entre as duas últimas posições.
 * **Efeitos que seguem o estado.** As caixas do exemplo tremem enquanto estão em **Struck** e espalham destroços enquanto estão em **Broken**, guiadas por `info.TicksInState`.
 * **UI** que mostra o estado, um cooldown ou uma carga.
@@ -54,29 +54,34 @@ O que não vai: nada que uma condição leia, nada de que a física precise, nad
 
 ## Um exemplo {/* #an-example */}
 
-Do exemplo, simplificado. Todo estado da Ellen toca o seu estado do Animator no `OnFrame`:
+Do exemplo, simplificado. Todo estado da Ellen apresenta no `OnFrame`, e Locomotion diz ao Animator o quão rápido ela pretende correr:
 
 ```cs
 [Serializable]
 public abstract class EllenState : RuntimeState<EllenContext>
 {
-    [SerializeField] string _animatorState;
+    public override void OnFrame(EllenContext c, in StateInfo info) => c.Presenter.Present(info, AnimatorSpeed(c));
 
-    protected EllenState(string animatorState) => _animatorState = animatorState;
+    protected virtual float AnimatorSpeed(EllenContext c) => 0f;
+}
 
-    public override void OnFrame(EllenContext c, in StateInfo info) => c.Presenter.Present(_animatorState, info);
+public sealed class Locomotion : EllenState
+{
+    // ...
+    protected override float AnimatorSpeed(EllenContext c) => c.MoveDirection.magnitude * _speed;
 }
 ```
 
-O presenter fica no contexto, porque ele guarda coisas por personagem: as duas últimas posições e o clip que está mostrando. Ele interpola o visual entre os dois últimos passos do corpo:
+O presenter fica no contexto, porque ele guarda coisas por personagem: as duas últimas posições. Ele interpola o visual entre os dois últimos passos do corpo, e alimenta o Animator com os seus parâmetros contínuos:
 
 ```cs
-public void Present(string animatorState, in StateInfo info)
+public void Present(in StateInfo info, float speed)
 {
     if (info.Tick != _lastTick)                 // um novo passo chegou
     {
         _from = _to;
         _to = _body.position;
+        _velocity = (_to - _from) / Time.fixedDeltaTime;
         _stepStartedAt = Time.time;
         _lastTick = info.Tick;
     }
@@ -84,20 +89,15 @@ public void Present(string animatorState, in StateInfo info)
     float alpha = Mathf.Clamp01((Time.time - _stepStartedAt) / Time.fixedDeltaTime);
     _visual.position = Vector3.Lerp(_from, _to, alpha);
 
-    // Uma nova entrada, inclusive reentrar no mesmo estado, reinicia o clip.
-    if (animatorState != _shownState || info.EnteredTick != _shownEnteredTick)
-    {
-        _animator.CrossFadeInFixedTime(animatorState, 0.08f);
-        _shownState = animatorState;
-        _shownEnteredTick = info.EnteredTick;
-    }
+    _animator.SetFloat(Speed, speed, 0.08f, Time.deltaTime);
+    _animator.SetFloat(VerticalSpeed, _velocity.y);
 }
 ```
 
 `OnTick` move o corpo; `OnFrame` só o lê. O visual é desenhado até um passo atrás da simulação, que é o preço de um movimento suave a partir de um corpo em ritmo fixo, e os clips não têm root motion, então o Animator também nunca move o corpo.
 
 :::tip
-O estado de apresentação por personagem, como as últimas posições ou o clip sendo mostrado, fica no contexto, igual ao estado de simulação. Os estados de runtime são compartilhados por todos os personagens que rodam o grafo ([regra 1](./the-contract.md#1-runtime-states-and-conditions-hold-configuration-only)).
+O estado de apresentação por personagem, como as últimas posições, fica no contexto, igual ao estado de simulação. Os estados de runtime são compartilhados por todos os personagens que rodam o grafo ([regra 1](./the-contract.md#1-runtime-states-and-conditions-hold-configuration-only)).
 :::
 
 ## Quando o tempo para {/* #when-time-stops */}

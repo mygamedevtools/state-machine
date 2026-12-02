@@ -1,11 +1,11 @@
 ---
 sidebar_position: 4
-description: Entry, Any State, Always, Ticks In State and Ticks In State vs Variable.
+description: Entry, Any State, Always, When Done, Ticks In State and Ticks In State vs Variable.
 ---
 
 # Built-in Nodes
 
-Every graph is offered two states and three conditions of the package's own, whatever its context type.
+Every graph is offered two states and four conditions of the package's own, whatever its context type.
 
 ## Entry
 
@@ -29,14 +29,36 @@ flowchart LR
 
 ## Always
 
-**Always** makes a transition the fallback: taken only when none of the state's other rules passes.
+**Always** is Entry's fallback: the state the machine starts in when none of Entry's other rules passes.
 
 * It must be the only condition in its rule.
-* A state has at most one.
-* It can't lead back to the same state, which would re-enter every tick.
-* Any State can't have one, since it would fire from every state on every tick.
+* Only Entry can have it, and Entry needs exactly one.
+
+On any other state, a fallback would be taken on the first tick no other rule passes, so the state would never last. Validation marks Always anywhere but Entry as an error, and points to [When Done](#when-done), the way to leave a state when it's finished.
 
 Always is checked **last**, whatever order it was drawn in. It's the one exception to [creation order](./the-contract.md#5-when-sibling-rules-pass-together-creation-order-decides).
+
+## When Done
+
+**When Done** passes once the active state has finished what it does. The state decides, through two optional overrides on its runtime class:
+
+| Override | For a state that | Example |
+|---|---|---|
+| `Progress` | Knows its length. Returns how far through it is, from 0 to 1. | An attack that lasts thirty ticks. |
+| `IsDone` | Finishes on something other than time. | A dash that has covered its distance. |
+
+```cs
+public override float? Progress(CharacterContext c, in StateInfo info) => info.TicksInState / (float)c.Combat.AttackTicks;
+
+public override bool IsDone(CharacterContext c, in StateInfo info) => c.Dash.Covered >= c.Dash.Distance;
+```
+
+`IsDone` defaults to `Progress` reaching 1, so a state that overrides neither never finishes, and When Done never passes for it. Both must only read, like a condition's `Evaluate`, and they get the context, so a length can differ per character. A state that reports `Progress` also gets an exact progress bar in [live highlighting](./debugging.md#live-highlighting).
+
+* It combines with other conditions like any other: `When Done` AND `Grounded` waits for both.
+* On an Any State transition it asks the active state, so `Any State → Idle: When Done` sends every state that finishes to Idle.
+* Entry can't use it: no state has run yet when Entry's rules are checked. Validation marks it as an error.
+* When the graph is imported, a When Done rule on a state whose runtime class overrides neither `Progress` nor `IsDone` is reported as a warning in the console. Validation runs no game code, so it can't tell.
 
 ## Ticks In State
 

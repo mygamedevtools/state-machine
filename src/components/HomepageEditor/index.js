@@ -42,16 +42,16 @@ export default function Editor() {
               <img
                 src={graph}
                 width="2412"
-                height="1270"
+                height="1189"
                 loading="lazy"
                 alt={translate({
                   id: "homepage.editor.graph.alt",
-                  message: "Ellen's graph in the Graph Toolkit window, with Combo 2 active and the transition from Combo 1 to Combo 2 drawn in green.",
+                  message: "Ellen's graph in the Graph Toolkit window: Combo 2 is active, outlined in amber with the transition from Combo 1, while Combo 1 and the transition into it fade out in tomato.",
                 })}
               />
             </a>
             <figcaption>
-              <Translate id="homepage.editor.graph.caption">Her graph: Combo 2 active, and Combo 1 → Combo 2 in green.</Translate>
+              <Translate id="homepage.editor.graph.caption">Her graph: Combo 2 active in amber, and Combo 1 fading out in tomato.</Translate>
             </figcaption>
           </figure>
         </div>

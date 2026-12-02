@@ -1,11 +1,11 @@
 ---
 sidebar_position: 4
-description: Entry, Any State, Always, Ticks In State e Ticks In State vs Variable.
+description: Entry, Any State, Always, When Done, Ticks In State e Ticks In State vs Variable.
 ---
 
 # Nós Nativos
 
-Todo grafo recebe dois estados e três condições do próprio pacote, qualquer que seja o seu tipo de contexto.
+Todo grafo recebe dois estados e quatro condições do próprio pacote, qualquer que seja o seu tipo de contexto.
 
 ## Entry {/* #entry */}
 
@@ -29,14 +29,36 @@ flowchart LR
 
 ## Always {/* #always */}
 
-**Always** torna uma transição o fallback: tomada apenas quando nenhuma das outras regras do estado passa.
+**Always** é o fallback de Entry: o estado em que a máquina começa quando nenhuma das outras regras de Entry passa.
 
 * Ela precisa ser a única condição na sua regra.
-* Um estado tem no máximo uma.
-* Ela não pode levar de volta ao mesmo estado, o que faria entrar de novo a cada tick.
-* Any State não pode ter uma, já que ela dispararia a partir de todo estado a cada tick.
+* Só Entry pode tê-la, e Entry precisa de exatamente uma.
+
+Em qualquer outro estado, um fallback seria tomado no primeiro tick em que nenhuma outra regra passasse, então o estado nunca duraria. A validação marca Always em qualquer lugar que não seja Entry como um erro, e aponta para [When Done](#when-done), o jeito de sair de um estado quando ele terminou.
 
 Always é verificada **por último**, em qualquer ordem que tenha sido desenhada. Ela é a única exceção à [ordem de criação](./the-contract.md#5-when-sibling-rules-pass-together-creation-order-decides).
+
+## When Done {/* #when-done */}
+
+**When Done** passa assim que o estado ativo termina o que ele faz. Quem decide é o estado, através de dois overrides opcionais na sua classe de runtime:
+
+| Override | Para um estado que | Exemplo |
+|---|---|---|
+| `Progress` | Sabe a sua duração. Retorna o quanto já avançou, de 0 a 1. | Um ataque que dura trinta ticks. |
+| `IsDone` | Termina por algo que não é o tempo. | Um dash que já percorreu a sua distância. |
+
+```cs
+public override float? Progress(CharacterContext c, in StateInfo info) => info.TicksInState / (float)c.Combat.AttackTicks;
+
+public override bool IsDone(CharacterContext c, in StateInfo info) => c.Dash.Covered >= c.Dash.Distance;
+```
+
+Por padrão, `IsDone` é `Progress` chegar a 1, então um estado que não sobrescreve nenhum dos dois nunca termina, e When Done nunca passa para ele. Os dois só podem ler, como o `Evaluate` de uma condição, e recebem o contexto, então uma duração pode ser diferente por personagem. Um estado que reporta `Progress` também ganha uma barra de progresso exata no [destaque ao vivo](./debugging.md#live-highlighting).
+
+* Ela se combina com outras condições como qualquer outra: `When Done` AND `Grounded` espera pelas duas.
+* Em uma transição de Any State, ela pergunta ao estado ativo, então `Any State → Idle: When Done` manda para Idle todo estado que termina.
+* Entry não pode usá-la: nenhum estado rodou ainda quando as regras de Entry são verificadas. A validação a marca como um erro.
+* Quando o grafo é importado, uma regra When Done em um estado cuja classe de runtime não sobrescreve nem `Progress` nem `IsDone` é reportada como um aviso no console. A validação não roda código do jogo, então não tem como saber.
 
 ## Ticks In State {/* #ticks-in-state */}
 

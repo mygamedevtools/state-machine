@@ -8,9 +8,9 @@ sidebar_position: 1
 
 Um estado simula em `OnTick`, uma vez por passo fixo, e apresenta em `OnFrame`, uma vez por frame renderizado: o jogo se comporta igual em qualquer frame rate, e continua fluido em todos eles.
 
-No máximo uma transição dispara por passo, as interrupções de Any State vêm primeiro, e um fallback `Always` é verificado por último, seja qual for a ordem em que foi desenhado. Nada disso depende da ordem de execução de scripts nem do frame rate.
+No máximo uma transição dispara por passo, as interrupções de Any State vêm primeiro, e um estado pode sair quando diz que terminou. O fallback `Always` de Entry é verificado por último, seja qual for a ordem em que foi desenhado. Nada disso depende da ordem de execução de scripts nem do frame rate.
 
-A autoria fica com o Graph Toolkit. Os designers veem os estados, as condições e o Blackboard do próprio toolkit; este pacote adiciona apenas o que o toolkit deixa de fora: um runtime, um importador, **Entry** e **Any State**, o fallback **Always**, e as regras que decidem qual transição dispara.
+A autoria fica com o Graph Toolkit. Os designers veem os estados, as condições e o Blackboard do próprio toolkit; este pacote adiciona apenas o que o toolkit deixa de fora: um runtime, um importador, **Entry** e **Any State**, as condições **Always** e **When Done**, e as regras que decidem qual transição dispara.
 
 ## Principais Funcionalidades {/* #key-features */}
 
@@ -21,7 +21,7 @@ A autoria fica com o Graph Toolkit. Os designers veem os estados, as condições
 * **Valores de Contexto**: Leituras simples como "está atacando" ou "vida" viram variáveis do Blackboard ligadas a getters, sem uma classe de condição para cada uma.
 * **Um Driver Que Se Instala Sozinho**: As máquinas fazem tick logo depois do `FixedUpdate` dos scripts e antes da física, e apresentam logo depois do `Update` dos scripts, tudo a partir de um único loop.
 * **Diagnósticos Que Dão Nome Ao Problema**: Marcadores no grafo para tudo o que o importador ignoraria, e um aviso que nomeia as duas transições quando duas delas se sobrepõem.
-* **Destaque ao Vivo**: No modo de jogo, o grafo do objeto selecionado mostra o seu estado ativo e a última transição que ele tomou.
+* **Destaque ao Vivo**: No modo de jogo, o grafo do objeto selecionado marca o seu estado ativo e o progresso dele, a transição que acabou de ser tomada e onde ele acabou de estar, e acompanha o estado ativo pelo canvas.
 * **Funciona Com o fixed-input, Sem Depender Dele**: Quando o [fixed-input](https://fixed-input.mygamedevtools.com) está instalado, os ticks vêm automaticamente do relógio dele.
 
 ## Instalação {/* #installation */}

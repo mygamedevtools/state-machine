@@ -63,7 +63,8 @@ public sealed class Dashing : RuntimeState<CharacterContext>
     public override void OnTick(CharacterContext c, in StateInfo info)  => c.Dash.Step(info.TicksInState);
     public override void OnExit(CharacterContext c, in StateInfo info)  => c.Dash.End();
 
-    public override void OnFrame(CharacterContext c, in StateInfo info) => c.Presenter.Play("Dash", info);
+    // How far through the dash it is, so a "When Done" transition can leave when it ends.
+    public override float? Progress(CharacterContext c, in StateInfo info) => c.Dash.Progress;
 }
 
 [Serializable]
@@ -84,8 +85,10 @@ One instance of each is built per node in the graph and **shared by every charac
 | `OnTick` | Once per fixed step while active, including the step it was entered on. Simulate here. |
 | `OnFrame` | Once per rendered frame while active. Presentation only. |
 | `OnExit` | The state stops being active. `info.Next` is `StateInfo.None` when the machine stops. |
+| `Progress` | How far through what it does the state is, from 0 to 1, or null. Read by [When Done](../advanced-usage/built-in-nodes.md#when-done) and live highlighting. Only reads. |
+| `IsDone` | Whether the state has finished, for When Done. Defaults to `Progress` reaching 1. Only reads. |
 
-All four are optional. `OnEnter`, `OnTick` and `OnExit` run in the fixed step, so the simulation is the same at any frame rate. `OnFrame` runs every rendered frame, for animation and smoothing, and never changes state. See [Simulation and Presentation](../advanced-usage/simulation-and-presentation.md).
+All of them are optional. `OnEnter`, `OnTick` and `OnExit` run in the fixed step, so the simulation is the same at any frame rate. `OnFrame` runs every rendered frame, for animation and smoothing, and never changes state. See [Simulation and Presentation](../advanced-usage/simulation-and-presentation.md).
 
 ## 3. Authoring classes
 
@@ -114,6 +117,8 @@ class AttackPressedCondition : Condition, IConditionBuilder<CharacterContext>
     public RuntimeCondition<CharacterContext> Build() => new AttackPressed();
 }
 ```
+
+Graph Toolkit draws its own icon on a state that doesn't name one. For the package's plain card, pass `StateMachineStyle.PlainState` as the `[State]` attribute's stylesheet: `State("Combat", null, "Dashing", StateMachineStyle.PlainState)`.
 
 `Build()` runs when the graph is imported, so it can read the state's options. `this.Option<T>(name)` reads one, and throws naming the state if the name or type is wrong; share a `const` between `OnDefineOptions` and `Build` so they can't drift.
 
@@ -161,7 +166,7 @@ Create a graph from `Assets/Create/Character State Machine` and open it.
 
 1. Add a **Dashing** state and any other states the character needs.
 2. Give **Entry** a transition to the first state, whose only condition is **Always**: that's where the machine starts.
-3. Draw the transitions between states, and add conditions to each: **Attack Pressed**, **Ticks In State ≥ 12**, and so on.
+3. Draw the transitions between states, and add conditions to each: **Attack Pressed**, **Ticks In State ≥ 12**, **When Done**, and so on.
 4. Save. The importer compiles the graph into a `StateMachineAsset` on every save.
 
 Anything the importer would skip gets a marker on the state or transition concerned, as you edit. See [Diagnostics](../advanced-usage/diagnostics.md).

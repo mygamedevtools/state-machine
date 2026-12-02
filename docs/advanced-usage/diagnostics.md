@@ -14,8 +14,9 @@ Validation runs on every edit and puts a marker on the state or transition conce
 | Marker | Severity |
 |---|---|
 | No Entry, or more than one | Error |
-| An Entry without an Always transition | Error |
-| An Always transition on Any State, more than one on a state, or one back to the same state | Error |
+| An Entry without an Always transition, or with more than one | Error |
+| An Always transition anywhere but Entry | Error |
+| A When Done transition on Entry | Error |
 | A state that doesn't build for the graph's context | Error |
 | An empty rule or group, which never fires | Warning |
 | Always mixed with other conditions in one rule | Warning |
@@ -38,7 +39,8 @@ The importer reports what only running your code can find:
 
 * a `Build()` that throws, with the exception's message;
 * a `Build()` that returns null;
-* a runtime object that isn't `[Serializable]`.
+* a runtime object that isn't `[Serializable]`;
+* as a warning, a [When Done](./built-in-nodes.md#when-done) transition on a state whose runtime class overrides neither `Progress` nor `IsDone`, so it never finishes.
 
 ```
 Assets/Characters/Player.charfsm: Build() on 'Dashing' returned null instead of a runtime state.

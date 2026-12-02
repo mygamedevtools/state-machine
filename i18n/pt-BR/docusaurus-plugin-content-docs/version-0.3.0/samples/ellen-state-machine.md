@@ -5,9 +5,9 @@ description: Aprenda com o exemplo Ellen State Machine.
 
 # Ellen State Machine
 
-Este exemplo é a Ellen do 3D Game Kit, reconstruída em torno de um grafo: locomoção, um pulo e uma aterrissagem, um combo de quatro golpes com janelas de Ticks In State, golpes recebidos e morte através do Any State, e respawn. Caixas quebráveis rodam um segundo tipo de grafo ao lado dela, então uma única cena mostra duas máquinas com contextos diferentes.
+Este exemplo é a Ellen do 3D Game Kit, reconstruída em torno de um grafo: locomoção, um pulo, um combo de quatro golpes com janelas de Ticks In State, golpes recebidos e morte através do Any State, e respawn. Caixas quebráveis rodam um segundo tipo de grafo ao lado dela, então uma única cena mostra duas máquinas com contextos diferentes.
 
-Tudo o que move a Ellen acontece no `OnTick`, a partir da superfície de input dela, em passos fixos. O writer de teclado só escreve intenções, e o Animator só apresenta.
+Tudo o que move a Ellen acontece no `OnTick`, a partir da superfície de input dela, em passos fixos. O writer de teclado só escreve intenções, e o controller do Animator dela mantém os seus próprios estados e transições, guiado por parâmetros que os estados dela definem.
 
 ## Instalação {/* #installation */}
 
@@ -38,7 +38,7 @@ Abra `Scenes/EllenStateMachine` e entre no modo de jogo.
 | <kbd>J</kbd> ou clique esquerdo | Atacar. Aperte de novo dentro da janela para o próximo golpe. |
 | <kbd>H</kbd> | Receber um golpe |
 
-Selecione a Ellen e dê um duplo clique no grafo no componente **State Machine** para ver o grafo acompanhá-la: o estado ativo fica animado, e a última transição que ela tomou fica verde. Veja [Depuração no Modo de Jogo](../advanced-usage/debugging.md).
+Selecione a Ellen e dê um duplo clique no grafo no componente **State Machine** para ver o grafo acompanhá-la: o estado ativo fica contornado em âmbar, com o seu progresso na sua faixa, a transição que ela acabou de tomar pulsa em âmbar, e onde ela acabou de estar desaparece em vermelho-tomate. Veja [Depuração no Modo de Jogo](../advanced-usage/debugging.md).
 
 Acerte uma caixa três vezes para quebrá-la; ela volta cinco segundos depois.
 
@@ -50,19 +50,18 @@ O grafo da Ellen mostra a maior parte do pacote em um só lugar. Aqui ele está 
 
 ### Movimento e pulo {/* #moving-and-jumping */}
 
-O **Entry** a inicia em **Locomotion**, com uma transição **Always**. **Airborne → Landing** espera pela variável `IsGrounded` do Blackboard, e **Landing** sai depois de 20 ticks ou assim que `HasMoveInput` for verdadeiro: duas regras em uma transição.
+O **Entry** a inicia em **Locomotion**, com uma transição **Always**. **Airborne → Locomotion** espera pela variável `IsGrounded` do Blackboard, para que ela possa agir no instante em que aterrissa. Mostrar a aterrissagem em si fica a cargo do controller do Animator dela: veja [O Animator dela](#her-animator).
 
 ```mermaid
 flowchart LR
     E([Entry]) -->|Always| L[Locomotion]
     L -->|Jump Pressed| A[Airborne]
-    A -->|IsGrounded| G[Landing]
-    G -->|"Ticks In State ≥ 20<br/>ou HasMoveInput"| L
+    A -->|IsGrounded| L
 ```
 
 ### O combo {/* #the-combo */}
 
-**Combo 1** a **Combo 4** são um único estado de runtime, `MeleeAttack`, usado quatro vezes com opções diferentes. Cada encadeamento é *Attack Pressed* AND *Ticks In State ≥ abertura* AND *Ticks In State < saída*, e cada saída é *Ticks In State ≥ saída*: as janelas de tempo de estado e os tempos de saída do Animator do 3D Game Kit, em passos fixos.
+**Combo 1** a **Combo 4** são um único estado de runtime, `MeleeAttack`, usado quatro vezes com opções diferentes: um passo do combo, um avanço, uma janela de acerto e um dano. Cada encadeamento é *Attack Pressed* AND *Ticks In State ≥ abertura* AND *Ticks In State < saída*, e cada saída é *Ticks In State ≥ saída*: as janelas de tempo de estado e os tempos de saída do Animator do 3D Game Kit, em passos fixos.
 
 ```mermaid
 flowchart TD
@@ -75,7 +74,9 @@ flowchart TD
 
 ### Golpes e morte {/* #hits-and-death */}
 
-**Any State → Death** quando `Health ≤ 0`, e um segundo **Any State (Re-entry)** → **Hurt** com *Was Hit* AND `Health > 0`, com Can Transition To Self ligado, para que cada golpe reinicie o stagger. Os dois voltam para **Locomotion** depois de um número de ticks, Death passando por **Respawn**.
+**Any State → Death** quando `Health ≤ 0`, e um segundo **Any State (Re-entry)** → **Hurt** com *Was Hit* AND `Health > 0`, com Can Transition To Self ligado, para que cada golpe reinicie o stagger. Death volta para **Locomotion** passando por **Respawn**, depois de um número de ticks.
+
+**Hurt** sai depois de 22 ticks, ou assim que `HasMoveInput` for verdadeiro quando o knockback de 10 ticks acabar: duas regras em uma transição, então se mover interrompe o resto do stagger.
 
 ```mermaid
 flowchart LR
@@ -83,7 +84,7 @@ flowchart LR
     D -->|Ticks In State| R[Respawn]
     R -->|Ticks In State| L[Locomotion]
     AR(["Any State (Re-entry)"]) -->|"Was Hit AND<br/>Health > 0"| H[Hurt]
-    H -->|Ticks In State| L
+    H -->|"Ticks In State ≥ 22<br/>ou HasMoveInput AND Ticks In State ≥ 10"| L
 ```
 
 ### A superfície de input {/* #the-input-surface */}
@@ -121,7 +122,16 @@ public sealed class EllenValues : ContextValues<EllenContext>
 
 ### Simulação e apresentação {/* #simulation-and-presentation */}
 
-O `OnTick` simula e o `OnFrame` apresenta. O `OnFrame` interpola o visual entre os passos e toca o clipe do estado ativo. O root motion dos clipes é achatado, e o avanço de cada ataque é simulado no lugar dele, então um jogador e um replay percorrem a mesma distância.
+O `OnTick` simula e o `OnFrame` apresenta. O `OnFrame` interpola o visual entre os passos e alimenta o Animator com os seus parâmetros contínuos. O root motion dos clipes é achatado, e o avanço de cada ataque é simulado no lugar dele, então um jogador e um replay percorrem a mesma distância.
+
+### O Animator dela {/* #her-animator */}
+
+O controller do Animator da Ellen é um controller comum, com os seus próprios estados e transições, como o de qualquer personagem seria. Os estados dela o guiam através de parâmetros, e nada o lê de volta:
+
+* **Ao entrar e ao sair:** Airborne define `Grounded`, cada golpe do combo define `ComboStep`, Hurt define `Hurt` e dispara um trigger `Hit` que ele reseta ao sair, e Death define `Dead`.
+* **A cada frame:** `Speed` a partir do input de movimento, e `VerticalSpeed` a partir do corpo.
+
+O controller aterrissa sozinho: Airborne → Landing com `Grounded`, depois Landing se acomoda em Locomotion, ou cede na hora quando ela se move, pula ou ataca. Ele segue `ComboStep` ao longo do combo, e o Interruption Source de toda transição é Next State, então o Animator nunca fica para trás do grafo. Veja [Controlando um Animator](../advanced-usage/driving-an-animator.md).
 
 ## As caixas quebráveis {/* #the-breakable-boxes */}
 
@@ -154,7 +164,7 @@ public sealed class EllenGraph : StateMachineGraph<EllenContext>
     // ...
 }
 
-[Serializable, UseWithStateMachine(typeof(EllenGraph)), State("Ellen", null, "Melee Attack")]
+[Serializable, UseWithStateMachine(typeof(EllenGraph)), State("Ellen", null, "Melee Attack", StateMachineStyle.PlainState)]
 public sealed class MeleeAttackNode : State, IStateBuilder<EllenContext> { /* ... */ }
 ```
 

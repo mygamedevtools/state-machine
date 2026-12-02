@@ -9,8 +9,7 @@ A cada passo fixo, para cada máquina:
 
 1. **No máximo uma transição.** O runner verifica, nesta ordem:
    - toda transição de **Any State**;
-   - as transições do próprio estado ativo, na ordem em que foram criadas;
-   - o fallback **Always** do estado ativo.
+   - as transições do próprio estado ativo, na ordem em que foram criadas.
 
    A primeira regra que passa dispara: as suas condições verdadeiras recebem `OnTaken`, o estado antigo recebe `OnExit`, o novo estado recebe `OnEnter`.
 2. **O `OnTick` do estado ativo**, para o estado que está ativo agora.
@@ -21,9 +20,7 @@ flowchart LR
     A -->|sim| F[Dispara]
     A -->|não| S{Alguma regra própria passa?<br/>na ordem de criação}
     S -->|sim| F
-    S -->|não| W{Fallback Always?}
-    W -->|sim| F
-    W -->|não| K
+    S -->|não| K
     F --> O["OnTaken → OnExit → OnEnter"]
     O --> K[OnTick do estado ativo]
 ```
@@ -45,7 +42,7 @@ O preço é que um estado que encerra a si mesmo a partir do seu próprio `OnTic
 
 ## Uma regra {/* #a-rule */}
 
-Uma transição pode ter várias **regras**, e uma regra várias **condições**, combinadas com os grupos And e Or do Graph Toolkit. Uma transição dispara quando **qualquer uma** das suas regras passa. Então `Landing → Locomotion` pode sair depois de 20 ticks *ou* assim que houver input de movimento, como duas regras em uma mesma transição.
+Uma transição pode ter várias **regras**, e uma regra várias **condições**, combinadas com os grupos And e Or do Graph Toolkit. Uma transição dispara quando **qualquer uma** das suas regras passa. Então `Hurt → Locomotion` pode sair depois de 22 ticks *ou* assim que houver input de movimento quando o knockback acabar, como duas regras em uma mesma transição.
 
 Quando uma regra dispara, `OnTaken` roda apenas nas suas condições que eram verdadeiras: toda condição sob um And, e as que passaram sob um Or. Em uma regra `Attack Pressed` AND `Ticks In State ≥ 8`, o aperto recebe `OnTaken` e é consumido. Toda condição verdadeira é encontrada primeiro e só então avisada, então uma condição consumindo input não consegue mudar quais das suas irmãs contaram como verdadeiras. Leituras simples, como Ticks In State e [valores de contexto](./context-values.md), não têm nada a consumir.
 
