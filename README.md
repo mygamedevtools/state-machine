@@ -48,6 +48,9 @@ depends on script execution order or frame rate.
   loop, with no component per machine.
 - **Diagnostics That Name The Problem**: Graph markers for anything the importer would skip, and a warning naming
   both transitions when two of them overlap.
+- **Sub-Machines**: Graph Toolkit's subgraph states, with their own Entry, Any State and named Exits. A transition
+  drawn once on the box applies to every state inside, and a custom Entry runs code as the sub-machine is entered,
+  ticked and left.
 - **Live Highlighting**: In play mode, the selected object's graph shows its active state and the transition it
   took last.
 - **Works With fixed-input, Without Depending On It**: When

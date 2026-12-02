@@ -79,6 +79,7 @@ MonoBehaviour:
       - rid: 5029281862420267011
       - rid: 6689309530682294273
       - rid: 6689309530682294274
+      - rid: 6689309578060627970
     m_RuntimeSettings:
       m_List: []
   m_AssetVersion: 14
@@ -380,6 +381,11 @@ MonoBehaviour:
       type: {class: AlphaUpscaler/RuntimeResources, ns: UnityEngine.Rendering, asm: Unity.RenderPipelines.Core.Runtime}
       data:
         m_AlphaUpscaleCS: {fileID: 7200000, guid: f10c23179af641eea368ee165b2e97cf, type: 3}
+    - rid: 6689309578060627970
+      type: {class: URPLightFalloffSettings, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.Runtime}
+      data:
+        m_Version: 1
+        m_LightFalloffMode: 0
     - rid: 6852985685364965376
       type: {class: URPShaderStrippingSetting, ns: UnityEngine.Rendering.Universal, asm: Unity.RenderPipelines.Universal.Runtime}
       data:

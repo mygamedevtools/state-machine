@@ -70,7 +70,7 @@ namespace MyGameDevTools.StateMachine.Editor
                 return;
             }
 
-            _state.SetValueWithoutNotify(machine.Asset.GetStateName(machine.ActiveState));
+            _state.SetValueWithoutNotify(machine.Asset.GetStatePath(machine.ActiveState));
             _ticks.SetValueWithoutNotify(StateMachineReadout.TicksInState(machine));
             _values.style.display = DisplayStyle.Flex;
 

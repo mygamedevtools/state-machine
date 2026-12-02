@@ -13,6 +13,11 @@ namespace MyGameDevTools.StateMachine.Editor
     /// outline turns the past color and fades out.
     /// </summary>
     /// <remarks>
+    /// A second instance marks sub-machine boxes instead (<see cref="ShowBox"/>): while the active state sits in a
+    /// sub-machine whose box is on the canvas the window shows, the box gets the outline and, since a sub-machine has
+    /// no length of its own, the held stripes, and a line under its title names where inside the state is.
+    /// </para>
+    /// <para>
     /// Graph Toolkit's visualization API can animate a state and fill its strip, but not recolor it or outline it,
     /// so these are elements of the package's own, added to the state's view in the graph window. Graph Toolkit has
     /// no public way to find that view, so it's found by the window's title and the state's: when it can't be found,
@@ -22,6 +27,7 @@ namespace MyGameDevTools.StateMachine.Editor
     {
         const string GraphWindowType = "GraphToolkitWindow";
         const string StateViewType = "StateView";
+        const string BoxViewType = "SubgraphStateView";
         const string StripClass = "ge-state__color-line";
         const string ContentContainerName = "content-container";
         const float OutlineWidth = 3f;
@@ -33,9 +39,27 @@ namespace MyGameDevTools.StateMachine.Editor
         const float StripeWidth = 0.9f;
         const float StripeGap = 0.9f;
 
+        /// <summary>Where the mark may go: a card's title, the canvas it's on (null for the root), and for a box, what's inside.</summary>
+        internal readonly struct Target
+        {
+            public readonly string Canvas;
+            public readonly string Title;
+            public readonly string Inside;
+
+            public Target(string canvas, string title, string inside = null)
+            {
+                Canvas = canvas;
+                Title = title;
+                Inside = inside;
+            }
+        }
+
+        readonly bool _box;
+        readonly List<Target> _targets = new List<Target>();
         string _graphName;
-        string _stateTitle;
         VisualElement _view;
+        Label _inside;
+        Label _subtitle;
         VisualElement _outline;
         VisualElement _track;
         VisualElement _fill;
@@ -48,21 +72,54 @@ namespace MyGameDevTools.StateMachine.Editor
         /// <summary>The outlines of states just left, still fading out.</summary>
         readonly List<VisualElement> _leaving = new List<VisualElement>();
 
+        /// <param name="box">Whether this one marks sub-machine boxes, through <see cref="ShowBox"/>, rather than states.</param>
+        public ActiveStateDecoration(bool box = false) => _box = box;
+
         /// <summary>Whether the decoration is on a state's view right now.</summary>
         public bool IsShown => _view != null && _view.panel != null && _outline?.parent == _view;
 
-        /// <summary>Moves the decoration to the state titled <paramref name="stateTitle"/> in the graph named <paramref name="graphName"/>.</summary>
+        /// <summary>
+        /// Moves the decoration to the state titled <paramref name="stateTitle"/> in the graph named
+        /// <paramref name="graphName"/>, on the canvas of the sub-machine named <paramref name="canvasName"/>, or on
+        /// the root canvas when that's null.
+        /// </summary>
         /// <remarks>The state it was on keeps its outline for a moment, fading out, and the new one's mark fades in.</remarks>
-        public void Show(string graphName, string stateTitle)
+        public void Show(string graphName, string canvasName, string stateTitle)
         {
             Leave();
             _graphName = graphName;
-            _stateTitle = stateTitle;
+            _targets.Clear();
+            _targets.Add(new Target(canvasName, stateTitle));
             _progress = 0f;
             _held = false;
             _stripePhase = 0f;
             _nextSearch = 0;
             Refresh();
+        }
+
+        /// <summary>
+        /// Marks the first of <paramref name="boxes"/>, innermost first, whose box is on the canvas a window shows.
+        /// When that's the box already marked, such as after moving between states inside it, the mark stays and only
+        /// the line naming what's inside changes; otherwise the old box's outline fades out, as a state's does.
+        /// </summary>
+        public void ShowBox(string graphName, IReadOnlyList<Target> boxes)
+        {
+            _graphName = graphName;
+            _targets.Clear();
+            _targets.AddRange(boxes);
+            _nextSearch = 0;
+
+            VisualElement view = FindAny(out Target target);
+            if (IsShown && view == _view)
+            {
+                SetInside(target.Inside);
+                return;
+            }
+
+            Leave();
+            _held = true;
+            if (view != null)
+                Attach(view, target);
         }
 
         /// <summary>Shows the progress bar, filled from 0 to 1.</summary>
@@ -94,7 +151,7 @@ namespace MyGameDevTools.StateMachine.Editor
         /// </summary>
         public void Refresh()
         {
-            if (_stateTitle == null)
+            if (_targets.Count == 0)
                 return;
 
             if (!IsShown)
@@ -105,13 +162,45 @@ namespace MyGameDevTools.StateMachine.Editor
                 _nextSearch = EditorApplication.timeSinceStartup + SearchSeconds;
 
                 Detach();
-                _view = FindView(_graphName, _stateTitle);
-                if (_view == null)
+                VisualElement view = FindAny(out Target target);
+                if (view == null)
                     return;
-                Attach(_view);
+                Attach(view, target);
             }
 
             Fit();
+        }
+
+        VisualElement FindAny(out Target found)
+        {
+            foreach (Target target in _targets)
+            {
+                VisualElement view = FindView(_graphName, target.Canvas, target.Title, _box ? BoxViewType : StateViewType);
+                if (view != null)
+                {
+                    found = target;
+                    return view;
+                }
+            }
+
+            found = default;
+            return null;
+        }
+
+        /// <summary>The line under a box's title naming where inside the active state is, in place of its subtitle.</summary>
+        void SetInside(string inside)
+        {
+            if (_inside != null)
+                _inside.text = "▸ " + inside;
+        }
+
+        void RemoveInside()
+        {
+            _inside?.RemoveFromHierarchy();
+            if (_subtitle != null)
+                _subtitle.style.display = StyleKeyword.Null;
+            _inside = null;
+            _subtitle = null;
         }
 
         /// <summary>Removes the decoration at once, the marks still fading out included.</summary>
@@ -122,7 +211,7 @@ namespace MyGameDevTools.StateMachine.Editor
                 element.RemoveFromHierarchy();
             _leaving.Clear();
             _graphName = null;
-            _stateTitle = null;
+            _targets.Clear();
         }
 
         /// <summary>
@@ -143,6 +232,7 @@ namespace MyGameDevTools.StateMachine.Editor
             if (_stripes != null)
                 _stripes.generateVisualContent -= DrawStripes;
             _track?.RemoveFromHierarchy();
+            RemoveInside();
             _outline = _track = _fill = _stripes = null;
             _view = null;
         }
@@ -179,8 +269,9 @@ namespace MyGameDevTools.StateMachine.Editor
 
         static int Milliseconds(float seconds) => Mathf.RoundToInt(seconds * 1000f);
 
-        void Attach(VisualElement view)
+        void Attach(VisualElement view, Target target)
         {
+            _view = view;
             _track = Overlay("my-state-machine__active-track");
             _track.style.backgroundColor = StateMachineStyle.TrackColor;
 
@@ -212,6 +303,27 @@ namespace MyGameDevTools.StateMachine.Editor
             view.hierarchy.Add(_outline);
             FadeIn(_track);
             FadeIn(_outline);
+
+            if (_box)
+            {
+                // In place of the box's subtitle, while it's marked: where inside the active state is.
+                _subtitle = view.Q<Label>("subtitle");
+                _inside = new Label { name = "my-state-machine__active-inside", pickingMode = PickingMode.Ignore };
+                _inside.style.color = StateMachineStyle.ActiveColor;
+                _inside.style.unityFontStyleAndWeight = FontStyle.Bold;
+                if (_subtitle?.parent != null)
+                {
+                    _inside.style.fontSize = _subtitle.resolvedStyle.fontSize;
+                    _subtitle.parent.Insert(_subtitle.parent.IndexOf(_subtitle) + 1, _inside);
+                    _subtitle.style.display = DisplayStyle.None;
+                }
+                else
+                {
+                    (view.Q(ContentContainerName) ?? view).Add(_inside);
+                }
+
+                SetInside(target.Inside);
+            }
 
             // A state that just became active, or a window that just opened on one: bring it into view.
             CanvasFollow.Reveal(view);
@@ -296,8 +408,22 @@ namespace MyGameDevTools.StateMachine.Editor
                 _stripes.generateVisualContent -= DrawStripes;
             _outline?.RemoveFromHierarchy();
             _track?.RemoveFromHierarchy();
+            RemoveInside();
             _outline = _track = _fill = _stripes = null;
             _view = null;
+        }
+
+        /// <summary>
+        /// Whether a graph window titled <paramref name="title"/> shows the canvas: the graph's name for the root
+        /// canvas, and "(graph) Sub-Machine" for a sub-machine's, with the graph's name shortened to fit.
+        /// </summary>
+        internal static bool ShowsCanvas(string title, string graphName, string canvasName)
+        {
+            if (canvasName == null)
+                return title == graphName;
+
+            string suffix = ") " + canvasName;
+            return title.StartsWith("(") && title.EndsWith(suffix);
         }
 
         static VisualElement Overlay(string name)
@@ -308,23 +434,23 @@ namespace MyGameDevTools.StateMachine.Editor
         }
 
         /// <summary>
-        /// The view of the state titled <paramref name="stateTitle"/>, when exactly one graph window named
-        /// <paramref name="graphName"/> is on screen and has exactly one.
+        /// The view of the state titled <paramref name="stateTitle"/>, when exactly one graph window showing the
+        /// canvas it's on is on screen and has exactly one.
         /// </summary>
-        static VisualElement FindView(string graphName, string stateTitle)
+        static VisualElement FindView(string graphName, string canvasName, string stateTitle, string viewType)
         {
             VisualElement found = null;
             int matches = 0;
             foreach (EditorWindow window in Resources.FindObjectsOfTypeAll<EditorWindow>())
             {
-                if (window.GetType().Name != GraphWindowType || window.titleContent.text.TrimEnd('*') != graphName)
+                if (window.GetType().Name != GraphWindowType || !ShowsCanvas(window.titleContent.text.TrimEnd('*', ' '), graphName, canvasName))
                     continue;
                 if (window.rootVisualElement.panel == null)
                     continue; // closed, or behind another tab
 
                 window.rootVisualElement.Query<VisualElement>().ForEach(element =>
                 {
-                    if (element.GetType().Name != StateViewType || element.Q<Label>("label")?.text != stateTitle)
+                    if (element.GetType().Name != viewType || element.Q<Label>("label")?.text != stateTitle)
                         return;
                     found = element;
                     matches++;
