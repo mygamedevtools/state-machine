@@ -8,9 +8,11 @@ namespace MyGameDevTools.StateMachine.Editor
     /// <summary>The look of a state machine graph, from the My Gamedev Tools design system.</summary>
     /// <remarks>
     /// <para>
-    /// Entry is green and Any State blue, each with its own icon, and every other state has a gray strip. Transitions
-    /// out of Entry and Any State take their state's color, the rest are neutral, and Entry's Always fallback is
-    /// dashed. In play mode, live highlighting marks the active state and the transition just taken in amber, and
+    /// Entry is green and Any State blue, each with its own icon, and every other state has a gray strip. In a
+    /// sub-machine, Exit is red with its own icon, and a sub-machine's box is teal, with Graph Toolkit's subgraph icon
+    /// (colored by <see cref="SubMachineBoxColor"/>, since the toolkit ignores a color set on a box).
+    /// Transitions out of Entry and Any State take their state's color, the rest are neutral, and Entry's Always
+    /// fallback is dashed. In play mode, live highlighting marks the active state and the transition just taken in amber, and
     /// what was just left in tomato. Each color follows the Editor skin: the design system's dark theme on the dark
     /// skin, and tints of the same hues chosen to read on the light skin's gray canvas. The icons follow it too,
     /// through Unity's <c>d_</c> naming.
@@ -40,6 +42,9 @@ namespace MyGameDevTools.StateMachine.Editor
         /// <summary>Any State's icon: an asterisk, for "from any state".</summary>
         public const string AnyStateIcon = Icons + "AnyState.png";
 
+        /// <summary>Exit's icon: an arrow leaving a bracket, Entry's counterpart.</summary>
+        public const string ExitIcon = Icons + "Exit.png";
+
         /// <summary>
         /// A state card with no icon: pass it as the fourth argument, the stylesheet, of your states' <c>[State]</c>
         /// attribute.
@@ -49,6 +54,8 @@ namespace MyGameDevTools.StateMachine.Editor
         // As (dark skin, light skin): the design system's dark tokens, and light tints of the same hues.
         internal static Color EntryColor => Skin(0x4E9F3D, 0x3F8F33);      // success
         internal static Color AnyStateColor => Skin(0x4182DA, 0x3478D4);   // info
+        internal static Color ExitColor => Skin(0xDE5060, 0xC9404F);       // error
+        internal static Color SubMachineColor => Skin(0x29A19C, 0x1F8A85); // teal: a sub-machine's box
         internal static Color StateColor => Skin(0x5F5F69, 0x8E8C86);      // gray strip
         internal static Color TransitionColor => Skin(0xC9C5BA, 0x45433E); // dust, stone
 
@@ -81,9 +88,12 @@ namespace MyGameDevTools.StateMachine.Editor
                         own.DefaultColor = EntryColor;
                     else if (own is AnyState)
                         own.DefaultColor = AnyStateColor;
+                    else if (own is Exit)
+                        own.DefaultColor = ExitColor;
                     else if (Approximately(own.DefaultColor, s_toolkitStateColor))
                         own.DefaultColor = StateColor;
                 }
+
 
                 Color line = state is Entry ? EntryColor : state is AnyState ? AnyStateColor : TransitionColor;
                 Color arrow = state is Entry ? EntryArrowColor : state is AnyState ? AnyStateArrowColor : TransitionArrowColor;
