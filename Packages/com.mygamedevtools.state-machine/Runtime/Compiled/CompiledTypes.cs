@@ -89,6 +89,12 @@ namespace MyGameDevTools.StateMachine
 
         /// <summary>On a sub-machine's Entry: passes when the transition entering it left the state at index <see cref="ConditionNode.Leaf"/>.</summary>
         EnteredFrom,
+
+        /// <summary>
+        /// On a sub-machine's Entry: passes when the sub-machine is being entered through the authored transition
+        /// at index <see cref="ConditionNode.Leaf"/> of the asset's Entered Via table.
+        /// </summary>
+        EnteredVia,
     }
 
     /// <summary>

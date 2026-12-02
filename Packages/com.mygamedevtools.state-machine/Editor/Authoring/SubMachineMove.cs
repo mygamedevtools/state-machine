@@ -18,7 +18,7 @@ namespace MyGameDevTools.StateMachine.Editor
         /// <summary>The moved states, inside the box, in the order they were given. They have new IDs.</summary>
         public IReadOnlyList<IState> States { get; }
 
-        /// <summary>Anything the move couldn't keep exactly as it was, such as a way in Entered From can't tell apart. Empty when it kept everything.</summary>
+        /// <summary>Anything the move couldn't keep exactly as it was, and what to check by hand. Empty when it kept everything.</summary>
         public IReadOnlyList<string> Notes { get; }
 
         internal SubMachineMove(IState box, StateMachineGraph inside, IReadOnlyList<IState> states, IReadOnlyList<string> notes)
@@ -33,9 +33,9 @@ namespace MyGameDevTools.StateMachine.Editor
     /// <summary>The steps of <see cref="StateMachineAuthoring.MoveIntoSubMachine"/>, around the toolkit's own "Create Local Subgraph" from a selection.</summary>
     /// <remarks>
     /// The toolkit's move doesn't keep a state's transition order, which is their priority: it sorts a moved state's
-    /// transitions by target, drops a second transition between the same two states, and appends a transition into
-    /// the box to the end of its caller's list. So the mover records every order first, and redraws what the move
-    /// changed.
+    /// transitions by target, drops a second transition between the same two states, and appends the transitions
+    /// into the box to the end of their caller's list, in an order of its own. So the mover records every order
+    /// first, keeps the callers' transitions out of the move, and redraws what the move changed.
     /// </remarks>
     sealed class SubMachineMover
     {
@@ -58,11 +58,11 @@ namespace MyGameDevTools.StateMachine.Editor
         /// </summary>
         readonly List<Exit> _carriers = new List<Exit>();
 
-        /// <summary>Transitions from outside into a moved state: where a caller came from, and which moved state it led to.</summary>
-        readonly List<(IState From, int Moved)> _incoming = new List<(IState, int)>();
+        /// <summary>Each state outside that leads into the moved ones, in canvas order.</summary>
+        readonly List<Caller> _callers = new List<Caller>();
 
-        /// <summary>Per state outside that leads into the moved ones, which of its transitions, in order, led in.</summary>
-        readonly List<(IState From, List<bool> LedIn)> _callers = new List<(IState, List<bool>)>();
+        /// <summary>Where the callers' transitions into the moved states wait during the move, so the toolkit leaves them alone.</summary>
+        Exit _parking;
 
         /// <summary>Every variable condition, and Ticks In State vs Variable, on a transition that moves inside, by where it sits.</summary>
         readonly List<Binding> _bindings = new List<Binding>();
@@ -80,6 +80,24 @@ namespace MyGameDevTools.StateMachine.Editor
 
             /// <summary>Where it leads during the move: <see cref="Final"/>, or a carrier Exit when the state already leads there.</summary>
             public State During;
+        }
+
+        /// <summary>A state outside with transitions into the moved states.</summary>
+        sealed class Caller
+        {
+            public IState From;
+
+            /// <summary>Per transition of the caller, in order, whether it led into a moved state.</summary>
+            public List<bool> LedIn;
+
+            /// <summary>Which moved state each of its transitions into the moved states led to, in order.</summary>
+            public List<int> Ways;
+
+            /// <summary>The transitions into the box that replaced <see cref="Ways"/>, in the same order; null when they couldn't be redrawn.</summary>
+            public List<ITransition> IntoBox;
+
+            /// <summary>Entered From can name a state, but not Any State, an Entry or a box.</summary>
+            public bool Nameable => !(From is AnyState) && !(From is Entry) && !(From is ISubgraphState);
         }
 
         sealed class Binding
@@ -157,6 +175,7 @@ namespace MyGameDevTools.StateMachine.Editor
             try
             {
                 LeadOutgoingToExits();
+                ParkCallers();
             }
             finally
             {
@@ -190,7 +209,6 @@ namespace MyGameDevTools.StateMachine.Editor
                 foreach (IState carrier in moved.Skip(_moved.Count + _exits.Count))
                     inside.RemoveState(carrier);
                 Rebind(inside, moved);
-                AddEntry(inside, moved);
             }
             finally
             {
@@ -200,7 +218,7 @@ namespace MyGameDevTools.StateMachine.Editor
             _parent.UndoBeginRecordStateMachine($"Route {name}");
             try
             {
-                KeepCallersOrder(box);
+                LeadCallersIntoBox(box);
                 foreach ((IState target, Exit exit) in _exits)
                 {
                     ITransition route = _parent.Connect(box, target);
@@ -210,6 +228,17 @@ namespace MyGameDevTools.StateMachine.Editor
             finally
             {
                 _parent.UndoEndRecordStateMachine();
+            }
+
+            // Last, so Entered Via can name the callers' transitions into the box as they were finally drawn.
+            inside.UndoBeginRecordStateMachine($"Enter {name}");
+            try
+            {
+                AddEntry(inside, moved);
+            }
+            finally
+            {
+                inside.UndoEndRecordStateMachine();
             }
 
             return new SubMachineMove(box, inside, moved.Take(_moved.Count).ToList(), _notes);
@@ -238,16 +267,17 @@ namespace MyGameDevTools.StateMachine.Editor
                     continue;
 
                 var ledIn = new List<bool>();
+                var ways = new List<int>();
                 foreach (ITransition transition in state.GetOutgoingTransitions())
                 {
                     bool into = transition.ToState is State target && _movedSet.Contains(target);
                     ledIn.Add(into);
                     if (into)
-                        _incoming.Add((state, _moved.IndexOf((State)transition.ToState)));
+                        ways.Add(_moved.IndexOf((State)transition.ToState));
                 }
 
-                if (ledIn.Contains(true))
-                    _callers.Add((state, ledIn));
+                if (ways.Count > 0)
+                    _callers.Add(new Caller { From = state, LedIn = ledIn, Ways = ways });
             }
         }
 
@@ -400,31 +430,51 @@ namespace MyGameDevTools.StateMachine.Editor
         }
 
         /// <summary>
-        /// The move appends each transition into the box to its caller's list. This puts each back where the
-        /// transition it replaced was, so a caller tries its ways in the order it did.
+        /// Leads each caller's transitions into the moved states to a parking Exit, in place, rules and all. Left to
+        /// the toolkit, they'd be appended to the caller's list in an order of its own, which can't be undone by
+        /// matching: the transitions it draws into the box have new rules.
         /// </summary>
-        void KeepCallersOrder(IState box)
+        void ParkCallers()
         {
-            foreach ((IState from, List<bool> ledIn) in _callers)
+            if (_callers.Count == 0)
+                return;
+
+            _parking = new Exit();
+            _parent.AddState(_parking);
+            foreach (Caller caller in _callers)
             {
+                List<ITransition> current = caller.From.GetOutgoingTransitions().ToList();
+                Redraw(_parent, caller.From, current.Select((t, i) => new Drawn(caller.LedIn[i] ? _parking : t.ToState, t.GetRules().ToList())).ToList());
+            }
+        }
+
+        /// <summary>
+        /// Leads each parked transition into the box, where the transition to the moved state was, so a caller tries
+        /// its ways in the order it did, and records which transition into the box is which way in.
+        /// </summary>
+        void LeadCallersIntoBox(IState box)
+        {
+            if (_parking == null)
+                return;
+
+            foreach (Caller caller in _callers)
+            {
+                IState from = caller.From;
                 List<ITransition> current = from.GetOutgoingTransitions().ToList();
-                var intoBox = new Queue<ITransition>(current.Where(t => t.ToState == box));
-                var elsewhere = new Queue<ITransition>(current.Where(t => t.ToState != box));
-                if (intoBox.Count != ledIn.Count(i => i) || elsewhere.Count != ledIn.Count(i => !i))
+                bool same = current.Count == caller.LedIn.Count;
+                for (int i = 0; same && i < current.Count; i++)
+                    same = (current[i].ToState == _parking) == caller.LedIn[i];
+                if (!same)
                 {
-                    _notes.Add($"'{Describe(from)}' has a different set of transitions after the move than before, so its order wasn't restored. Check the order of its transitions.");
+                    _notes.Add($"'{Describe(from)}' has a different set of transitions after the move than before, so they weren't all led into the box. Check its transitions, and where the Entry of the box leads each of them.");
                     continue;
                 }
 
-                var drawn = new List<Drawn>();
-                foreach (bool into in ledIn)
-                {
-                    ITransition transition = into ? intoBox.Dequeue() : elsewhere.Dequeue();
-                    drawn.Add(new Drawn(transition.ToState, transition.GetRules().ToList()));
-                }
-
-                Redraw(_parent, from, drawn);
+                Redraw(_parent, from, current.Select(t => new Drawn(t.ToState == _parking ? box : t.ToState, t.GetRules().ToList())).ToList());
+                caller.IntoBox = from.GetOutgoingTransitions().Where(t => t.ToState == box).ToList(); // redrawn transitions are new ones
             }
+
+            _parent.RemoveState(_parking);
         }
 
         /// <summary>
@@ -534,38 +584,71 @@ namespace MyGameDevTools.StateMachine.Editor
         }
 
         /// <summary>
-        /// The sub-machine's Entry. With one way in, Always leads to it. With several, Entered From tells callers on the
-        /// parent canvas apart, and Always leads where the first transition in went.
+        /// The sub-machine's Entry. Always leads where the first way in went. A caller whose ways in all led to one
+        /// other state is routed there with Entered From. Each way in Entered From can't tell apart, such as one of
+        /// a caller's several ways to different states, or one from Any State or a box, is routed with Entered Via.
         /// </summary>
+        /// <remarks>
+        /// Every route is exact, so their order only matters for Any State: it fires while some state outside is
+        /// active, which an Entered From route would also match. Entered Via routes come first, and Any State gets
+        /// one even to the Always state whenever there are Entered From routes.
+        /// </remarks>
         void AddEntry(StateMachineGraph inside, List<IState> moved)
         {
             Rect bounds = Bounds(moved.Take(_moved.Count));
             var entry = new Entry { Position = new Vector2(bounds.xMin - Spacing, bounds.center.y) };
             inside.AddState(entry);
 
-            int fallback = _incoming.Count > 0 ? _incoming[0].Moved : 0;
-            var routed = new HashSet<(IState, int)>();
-            foreach ((IState from, int target) in _incoming)
+            int fallback = _callers.Count > 0 ? _callers[0].Ways[0] : 0;
+            var byFrom = new List<(IState From, int Moved)>();
+            var byWay = new List<(ITransition Way, int Moved)>();
+            var anyState = new List<(ITransition Way, int Moved)>();
+            foreach (Caller caller in _callers)
             {
-                if (target == fallback || !routed.Add((from, target)))
-                    continue;
-
-                if (from is AnyState || from is Entry || from is ISubgraphState)
+                int[] targets = caller.Ways.Distinct().ToArray();
+                if (caller.Nameable && targets.Length == 1)
                 {
-                    _notes.Add($"'{Describe(from)} → {_moved[target].Title}' now enters the box, and lands in '{_moved[fallback].Title}': " +
-                        $"Entered From can't name {(from is ISubgraphState ? "a sub-machine" : $"{from.Title}")}. Give the Entry a rule that leads to '{_moved[target].Title}'.");
+                    if (targets[0] != fallback)
+                        byFrom.Add((caller.From, targets[0]));
                     continue;
                 }
 
-                if (_incoming.Any(i => i.From == from && i.Moved != target))
-                    _notes.Add($"'{from.Title}' led to several of the moved states, so Entered From can't tell its ways in apart: it lands in '{_moved[target].Title}' or '{_moved[fallback].Title}' by rule order. Check the Entry's rules.");
+                if (caller.IntoBox == null)
+                {
+                    // The ways in couldn't be led into the box; LeadCallersIntoBox noted it.
+                    foreach (int target in targets.Where(t => t != fallback))
+                        _notes.Add($"'{Describe(caller.From)} → {_moved[target].Title}' now enters the box, which can't tell it apart from the other ways in. Give the Entry an Entered Via rule that leads to '{_moved[target].Title}'.");
+                    continue;
+                }
 
-                ITransition route = inside.Connect(entry, moved[target]);
-                ((IGroupCondition)route.GetRule(0).RootCondition).Add(new EnteredFromCondition { Value = from.ID });
+                for (int i = 0; i < caller.Ways.Count; i++)
+                {
+                    if (caller.From is AnyState)
+                        anyState.Add((caller.IntoBox[i], caller.Ways[i]));
+                    else if (caller.Ways[i] != fallback)
+                        byWay.Add((caller.IntoBox[i], caller.Ways[i]));
+                }
             }
+
+            foreach ((ITransition way, int target) in anyState)
+            {
+                if (target != fallback || byFrom.Count > 0)
+                    Route(new EnteredViaCondition { Value = way.ID }, target);
+            }
+
+            foreach ((ITransition way, int target) in byWay)
+                Route(new EnteredViaCondition { Value = way.ID }, target);
+            foreach ((IState from, int target) in byFrom)
+                Route(new EnteredFromCondition { Value = from.ID }, target);
 
             ITransition always = inside.Connect(entry, moved[fallback]);
             ((IGroupCondition)always.GetRule(0).RootCondition).Add(new AlwaysCondition());
+
+            void Route(ICondition condition, int target)
+            {
+                ITransition route = inside.Connect(entry, moved[target]);
+                ((IGroupCondition)route.GetRule(0).RootCondition).Add(condition);
+            }
         }
 
         static string Describe(IState state) => state is AnyState ? "Any State" : state.Title;

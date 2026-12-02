@@ -371,6 +371,8 @@ namespace MyGameDevTools.StateMachine.Editor
             bool CompileRules(IState from, Canvas canvas, RuleSource source, int timedSubMachine, Canvas box, bool canTransitionToSelf)
             {
                 bool hasFallback = false;
+                bool routesWaysIn = source.Kind == RuleSource.SourceKind.Entry && canvas.Box != null;
+                var waysIn = new List<(ICondition Way, string Label)>(); // Entry rules that test where it's entered from, alone
                 foreach (ITransition transition in from.GetOutgoingTransitions())
                 {
                     IState to = transition.ToState;
@@ -455,6 +457,15 @@ namespace MyGameDevTools.StateMachine.Editor
 
                         _builder.AddRule(source, target, node, canTransitionToSelf, transition.ID);
 
+                        if (routesWaysIn)
+                        {
+                            (ICondition _, string Label) earlier = waysIn.FirstOrDefault(w => Catches(w.Way, root, canvas));
+                            if (earlier.Label != null)
+                                Warning($"A rule on '{label}' is never taken: '{earlier.Label}' was created first and always takes the way in it tests.", transition);
+                            else if (root.Count == 1 && (root.Get(0) is EnteredFromCondition || root.Get(0) is EnteredViaCondition))
+                                waysIn.Add((root.Get(0), label));
+                        }
+
                         int plainExit = source.Kind == RuleSource.SourceKind.SubMachine ? _builder.PlainRouteExit(node) : StateInfo.None;
                         if (plainExit != StateInfo.None)
                         {
@@ -466,6 +477,35 @@ namespace MyGameDevTools.StateMachine.Editor
                 }
 
                 return hasFallback;
+            }
+
+            /// <summary>
+            /// Whether an earlier Entry rule that tests only <paramref name="way"/> passes whenever the rule
+            /// <paramref name="root"/> does, so that rule is never taken: it tests the same way in, or one way in of
+            /// the state Entered From names, along with anything else.
+            /// </summary>
+            static bool Catches(ICondition way, IGroupCondition root, Canvas canvas)
+            {
+                if (root.Count != 1 && root.Operation != GroupConditionOperation.And)
+                    return false;
+
+                for (int i = 0; i < root.Count; i++)
+                {
+                    switch (way, root.Get(i))
+                    {
+                        case (EnteredFromCondition fromA, EnteredFromCondition fromB) when fromA.Value == fromB.Value:
+                        case (EnteredViaCondition viaA, EnteredViaCondition viaB) when viaA.Value == viaB.Value:
+                            return true;
+                        case (EnteredFromCondition from, EnteredViaCondition via) when via.Value.isValid:
+                            // A plain state is active while its own transition into the box is taken.
+                            IState leaves = canvas.Parent?.Graph.GetStates().FirstOrDefault(s => s.GetOutgoingTransitions().Any(t => t.ID == via.Value));
+                            if (leaves != null && !(leaves is AnyState) && !(leaves is Entry) && !(leaves is ISubgraphState) && leaves.ID == from.Value)
+                                return true;
+                            break;
+                    }
+                }
+
+                return false;
             }
 
             /// <summary>
@@ -554,6 +594,9 @@ namespace MyGameDevTools.StateMachine.Editor
 
                     case EnteredFromCondition enteredFrom:
                         return TryCompileEnteredFrom(enteredFrom, out node, out problem);
+
+                    case EnteredViaCondition enteredVia:
+                        return TryCompileEnteredVia(enteredVia, out node, out problem);
 
                     case AlwaysCondition _:
                         problem = "Always must be the only condition in its rule.";
@@ -661,6 +704,38 @@ namespace MyGameDevTools.StateMachine.Editor
                 }
 
                 node = _builder.EnteredFrom(state.Index);
+                problem = null;
+                return true;
+            }
+
+            bool TryCompileEnteredVia(EnteredViaCondition condition, out int node, out string problem)
+            {
+                node = -1;
+                Canvas canvas = _rule.Canvas;
+                if (_rule.Source.Kind != RuleSource.SourceKind.Entry || canvas?.Box == null)
+                {
+                    problem = _rule.Source.Kind == RuleSource.SourceKind.Entry
+                        ? "Entered Via only works on a sub-machine's Entry: this Entry runs when the machine starts, when nothing has entered it."
+                        : "Entered Via only works on a sub-machine's Entry, where it names a transition into the sub-machine's box.";
+                    return false;
+                }
+
+                if (!condition.Value.isValid)
+                {
+                    problem = "Entered Via has no transition: pick one in its row.";
+                    return false;
+                }
+
+                // The condition follows the transition by ID; redrawing the transition gives it a new one.
+                bool leadsIn = canvas.Parent.Graph.GetStates()
+                    .Any(s => s.GetOutgoingTransitions().Any(t => t.ID == condition.Value && t.ToState == canvas.Box));
+                if (!leadsIn)
+                {
+                    problem = $"Entered Via names a transition that was deleted or redrawn, or that no longer leads into '{canvas.Name}': pick another in its row.";
+                    return false;
+                }
+
+                node = _builder.EnteredVia(condition.Value);
                 problem = null;
                 return true;
             }
