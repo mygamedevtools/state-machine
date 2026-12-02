@@ -86,6 +86,9 @@ namespace MyGameDevTools.StateMachine
 
         /// <summary>How long a sub-machine has been active, compared like <see cref="TicksInState"/>; reads tick leaf <see cref="ConditionNode.Leaf"/>.</summary>
         TicksInSubMachine,
+
+        /// <summary>On a sub-machine's Entry: passes when the transition entering it left the state at index <see cref="ConditionNode.Leaf"/>.</summary>
+        EnteredFrom,
     }
 
     /// <summary>

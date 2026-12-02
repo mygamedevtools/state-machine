@@ -1,9 +1,12 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using MyGameDevTools.StateMachine.Editor;
 using NUnit.Framework;
 using Unity.GraphToolkit.Editor;
 using UnityEditor;
+using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace MyGameDevTools.StateMachine.Tests
 {
@@ -80,14 +83,14 @@ namespace MyGameDevTools.StateMachine.Tests
             return asset;
         }
 
-        List<StateMachineCompiler.Diagnostic> Diagnose(bool invokeBuilders = false)
+        List<StateMachineDiagnostic> Diagnose(bool invokeBuilders = false)
         {
-            var diagnostics = new List<StateMachineCompiler.Diagnostic>();
+            var diagnostics = new List<StateMachineDiagnostic>();
             StateMachineCompiler.Compile(_graph, invokeBuilders, diagnostics);
             return diagnostics;
         }
 
-        static void AssertReported(List<StateMachineCompiler.Diagnostic> diagnostics, string fragment, bool isError, object context = null)
+        static void AssertReported(List<StateMachineDiagnostic> diagnostics, string fragment, bool isError, object context = null)
         {
             bool found = diagnostics.Any(d => d.Message.Contains(fragment) && d.IsError == isError && (context == null || ReferenceEquals(d.Context, context)));
             Assert.IsTrue(found, $"Expected {(isError ? "an error" : "a warning")} containing \"{fragment}\". Got:\n{string.Join("\n", diagnostics)}");
@@ -397,7 +400,7 @@ namespace MyGameDevTools.StateMachine.Tests
 
             CollectionAssert.IsEmpty(Diagnose(invokeBuilders: false), "Validation runs no game code.");
 
-            List<StateMachineCompiler.Diagnostic> diagnostics = Diagnose(invokeBuilders: true);
+            List<StateMachineDiagnostic> diagnostics = Diagnose(invokeBuilders: true);
             AssertReported(diagnostics, "threw InvalidOperationException: no config", isError: true, throwing);
             AssertReported(diagnostics, "isn't [Serializable]", isError: true, unserializable);
         }
@@ -411,10 +414,94 @@ namespace MyGameDevTools.StateMachine.Tests
 
             TestGraph reloaded = StateMachineDatabase.LoadStateMachineForImporter<TestGraph>(path);
             CollectionAssert.AreEqual(new[] { typeof(Entry), typeof(AnyState) }, reloaded.GetStates().Select(s => s.GetType()).ToArray());
-            var diagnostics = new List<StateMachineCompiler.Diagnostic>();
+            var diagnostics = new List<StateMachineDiagnostic>();
             StateMachineCompiler.Compile(created, invokeBuilders: false, diagnostics);
             Assert.AreEqual(1, diagnostics.Count, string.Join("\n", diagnostics));
             AssertReported(diagnostics, "Entry needs a transition whose only condition is Always", isError: true);
+        }
+
+        // ---- The console ---------------------------------------------------------------------------
+
+        [Test]
+        public void Import_LogsStructuralErrors_SoAGraphAnUpgradeBreaksIsNeverSilent()
+        {
+            // Valid in 0.2.0, where a state's Always was its fallback: the import now drops A → B.
+            Entry entry = Add(new Entry());
+            NamedState a = Named("A");
+            Connect(entry, a, Always());
+            Connect(a, Named("B"), Always());
+
+            List<string> errors = ImportCapturingErrors();
+
+            // Saving imports the graph once and the forced import again, so the error can arrive twice.
+            Assert.IsNotEmpty(errors, "The import must log the error.");
+            Assert.IsTrue(errors.All(e => Regex.IsMatch(e, $@"^{Regex.Escape(_path)}: '[^']+' can't have an Always transition \('[^']+ → [^']+'\): only Entry can")),
+                string.Join("\n", errors));
+        }
+
+        /// <summary>Imports the graph and returns the errors it logged, which the test then owns.</summary>
+        List<string> ImportCapturingErrors()
+        {
+            var errors = new List<string>();
+            void Capture(string message, string stackTrace, LogType type)
+            {
+                if (type == LogType.Error)
+                    errors.Add(message);
+            }
+
+            LogAssert.ignoreFailingMessages = true;
+            Application.logMessageReceived += Capture;
+            try
+            {
+                Import();
+            }
+            finally
+            {
+                Application.logMessageReceived -= Capture;
+            }
+
+            return errors;
+        }
+
+        [Test]
+        public void Import_KeepsStructuralWarnings_OnTheGraph()
+        {
+            Entry entry = Add(new Entry());
+            NamedState idle = Named("Idle");
+            Connect(entry, idle, Always());
+            Connect(idle, Named("Moving")); // an empty rule, which never fires: a warning
+
+            Import();
+
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        [Test]
+        public void Import_OfAGraphThatHasOnlyItsStartingStates_LogsNothing()
+        {
+            Add(new Entry());
+            Add(new AnyState());
+
+            Import();
+
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        [Test]
+        public void Validate_ReturnsWhatTheImporterFinds_WarningsAndBuildsIncluded()
+        {
+            Entry entry = Add(new Entry());
+            NamedState idle = Named("Idle");
+            Connect(entry, idle, Always());
+            ITransition empty = Connect(idle, Named("Moving"));
+            ThrowingBuildState throwing = Add(new ThrowingBuildState());
+            StopRecording();
+
+            IReadOnlyList<StateMachineDiagnostic> diagnostics = _graph.Validate();
+
+            AssertReported(diagnostics.ToList(), "has no conditions, so it never fires", isError: false, empty);
+            AssertReported(diagnostics.ToList(), "threw InvalidOperationException: no config", isError: true, throwing);
+            Assert.IsTrue(diagnostics.All(d => d.SubMachine == string.Empty), "Everything here is on the root canvas.");
         }
 
         // ---- Discovery and reimporting -------------------------------------------------------------

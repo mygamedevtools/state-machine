@@ -15,27 +15,7 @@ namespace MyGameDevTools.StateMachine.Editor
     /// </remarks>
     internal static class StateMachineCompiler
     {
-        internal readonly struct Diagnostic
-        {
-            public readonly string Message;
-            public readonly object Context;
-            public readonly bool IsError;
-
-            /// <summary>Found by running game code, so validation, which runs none, can't show it on the graph.</summary>
-            public readonly bool FromBuild;
-
-            public Diagnostic(string message, object context, bool isError, bool fromBuild = false)
-            {
-                Message = message;
-                Context = context;
-                IsError = isError;
-                FromBuild = fromBuild;
-            }
-
-            public override string ToString() => (IsError ? "error: " : "warning: ") + Message;
-        }
-
-        public static StateMachineAssetBuilder Compile(StateMachineGraph graph, bool invokeBuilders, List<Diagnostic> diagnostics)
+        public static StateMachineAssetBuilder Compile(StateMachineGraph graph, bool invokeBuilders, List<StateMachineDiagnostic> diagnostics)
         {
             return new Walk(graph, invokeBuilders, diagnostics).Run();
         }
@@ -66,6 +46,9 @@ namespace MyGameDevTools.StateMachine.Editor
                 /// <summary>The box this canvas belongs to, on its parent's canvas; null for the root.</summary>
                 public IState Box;
 
+                /// <summary>The canvas the box is drawn on; null for the root.</summary>
+                public Canvas Parent;
+
                 public string Name;
                 public readonly List<IState> Entries = new List<IState>();
                 public readonly List<IState> AnyStates = new List<IState>();
@@ -94,14 +77,18 @@ namespace MyGameDevTools.StateMachine.Editor
 
             readonly StateMachineGraph _graph;
             readonly bool _invokeBuilders;
-            readonly List<Diagnostic> _diagnostics;
+            readonly List<StateMachineDiagnostic> _diagnostics;
             readonly StateMachineAssetBuilder _builder = new StateMachineAssetBuilder();
             readonly Dictionary<IState, int> _indices = new Dictionary<IState, int>();
             readonly Dictionary<int, RuntimeState> _runtimes = new Dictionary<int, RuntimeState>();
             readonly Dictionary<IState, Canvas> _boxes = new Dictionary<IState, Canvas>();
             readonly Dictionary<IState, int> _exits = new Dictionary<IState, int>();
+            readonly Dictionary<Hash128, (int Index, Canvas Canvas, IState State)> _statesById = new Dictionary<Hash128, (int, Canvas, IState)>();
             readonly List<Canvas> _canvases = new List<Canvas>();
             readonly HashSet<Hash128> _visited = new HashSet<Hash128>();
+
+            /// <summary>Per canvas, by its graph's ID, the path of box titles that leads to it; empty for the root.</summary>
+            readonly Dictionary<Hash128, string> _paths = new Dictionary<Hash128, string>();
 
             /// <summary>Per exit, the transitions from its box whose only condition is Exited Via naming it.</summary>
             readonly Dictionary<int, List<ITransition>> _plainRoutes = new Dictionary<int, List<ITransition>>();
@@ -112,7 +99,7 @@ namespace MyGameDevTools.StateMachine.Editor
             bool _valuesResolved;
             RuleContext _rule;
 
-            public Walk(StateMachineGraph graph, bool invokeBuilders, List<Diagnostic> diagnostics)
+            public Walk(StateMachineGraph graph, bool invokeBuilders, List<StateMachineDiagnostic> diagnostics)
             {
                 _graph = graph;
                 _invokeBuilders = invokeBuilders;
@@ -120,10 +107,26 @@ namespace MyGameDevTools.StateMachine.Editor
                 _context = graph.ContextType.Name;
             }
 
-            void Error(string message, object context) => _diagnostics.Add(new Diagnostic(message, context, true));
-            void Warning(string message, object context) => _diagnostics.Add(new Diagnostic(message, context, false));
-            void BuildError(string message, object context) => _diagnostics.Add(new Diagnostic(message, context, true, fromBuild: true));
-            void BuildWarning(string message, object context) => _diagnostics.Add(new Diagnostic(message, context, false, fromBuild: true));
+            void Error(string message, object context) => Report(message, context, true, false);
+            void Warning(string message, object context) => Report(message, context, false, false);
+            void BuildError(string message, object context) => Report(message, context, true, true);
+            void BuildWarning(string message, object context) => Report(message, context, false, true);
+
+            void Report(string message, object context, bool isError, bool fromBuild) =>
+                _diagnostics.Add(new StateMachineDiagnostic(message, context, isError, SubMachineOf(context), fromBuild));
+
+            /// <summary>The path of the sub-machine <paramref name="context"/> is drawn in, such as "Climb › Ledge"; empty on the root canvas.</summary>
+            string SubMachineOf(object context)
+            {
+                Unity.GraphToolkit.Editor.StateMachine owner = context switch
+                {
+                    IState state => state.StateMachine,
+                    ITransition transition => transition.FromState?.StateMachine,
+                    Condition condition => condition.StateMachine,
+                    _ => null,
+                };
+                return owner != null && _paths.TryGetValue(owner.ID, out string path) ? path : string.Empty;
+            }
 
             static string Describe(object context) => context switch
             {
@@ -136,7 +139,7 @@ namespace MyGameDevTools.StateMachine.Editor
             public StateMachineAssetBuilder Run()
             {
                 _builder.GraphId = _graph.ID;
-                Collect(_graph, StateMachineAssetBuilder.Root, null);
+                Collect(_graph, StateMachineAssetBuilder.Root, null, null);
 
                 foreach (Canvas canvas in _canvases)
                     CompileCanvas(canvas);
@@ -146,10 +149,12 @@ namespace MyGameDevTools.StateMachine.Editor
             }
 
             /// <summary>The first pass: every state, box and exit gets its index before any rule refers to one.</summary>
-            Canvas Collect(Unity.GraphToolkit.Editor.StateMachine graph, int subMachine, IState box)
+            Canvas Collect(Unity.GraphToolkit.Editor.StateMachine graph, int subMachine, IState box, Canvas parent)
             {
-                var canvas = new Canvas { Graph = graph, SubMachine = subMachine, Box = box, Name = box?.Title };
+                var canvas = new Canvas { Graph = graph, SubMachine = subMachine, Box = box, Parent = parent, Name = box?.Title };
                 _canvases.Add(canvas);
+                string parentPath = box != null && _paths.TryGetValue(box.StateMachine.ID, out string outer) ? outer : string.Empty;
+                _paths[graph.ID] = box == null ? string.Empty : parentPath.Length == 0 ? box.Title : $"{parentPath} › {box.Title}";
                 List<IState> states = graph.GetStates().ToList();
 
                 foreach (IState state in states)
@@ -195,7 +200,7 @@ namespace MyGameDevTools.StateMachine.Editor
                     }
 
                     int nested = _builder.AddSubMachine(boxState.Title, subMachine, boxState.ID);
-                    _boxes[boxState] = Collect(inner, nested, boxState);
+                    _boxes[boxState] = Collect(inner, nested, boxState, canvas);
                 }
 
                 return canvas;
@@ -272,6 +277,7 @@ namespace MyGameDevTools.StateMachine.Editor
 
                 int index = _builder.AddState(state.Title, runtime, state.ID, subMachine);
                 _indices[state] = index;
+                _statesById[state.ID] = (index, canvas, state);
                 _runtimes[index] = runtime;
                 canvas.States.Add(state);
             }
@@ -546,6 +552,9 @@ namespace MyGameDevTools.StateMachine.Editor
                     case ExitedViaCondition exitedVia:
                         return TryCompileExitedVia(exitedVia, out node, out problem);
 
+                    case EnteredFromCondition enteredFrom:
+                        return TryCompileEnteredFrom(enteredFrom, out node, out problem);
+
                     case AlwaysCondition _:
                         problem = "Always must be the only condition in its rule.";
                         return false;
@@ -613,6 +622,45 @@ namespace MyGameDevTools.StateMachine.Editor
                 }
 
                 node = _builder.ExitedVia(index);
+                problem = null;
+                return true;
+            }
+
+            bool TryCompileEnteredFrom(EnteredFromCondition condition, out int node, out string problem)
+            {
+                node = -1;
+                Canvas canvas = _rule.Canvas;
+                if (_rule.Source.Kind != RuleSource.SourceKind.Entry || canvas?.Box == null)
+                {
+                    problem = _rule.Source.Kind == RuleSource.SourceKind.Entry
+                        ? "Entered From only works on a sub-machine's Entry: this Entry runs when the machine starts, when no state has been left."
+                        : "Entered From only works on a sub-machine's Entry, where it names the state the transition into the sub-machine left.";
+                    return false;
+                }
+
+                if (!condition.Value.isValid)
+                {
+                    problem = "Entered From has no state: pick one in its row.";
+                    return false;
+                }
+
+                // The condition follows the state by ID, so renaming the state keeps it attached.
+                if (!_statesById.TryGetValue(condition.Value, out (int Index, Canvas Canvas, IState State) state))
+                {
+                    problem = "Entered From names a state that was deleted, or that doesn't build: pick another in its row.";
+                    return false;
+                }
+
+                for (Canvas around = state.Canvas; around != null; around = around.Parent)
+                {
+                    if (around == canvas)
+                    {
+                        problem = $"Entered From names '{state.State.Title}', which is inside '{canvas.Name}', so no transition into '{canvas.Name}' can leave it: pick a state outside.";
+                        return false;
+                    }
+                }
+
+                node = _builder.EnteredFrom(state.Index);
                 problem = null;
                 return true;
             }

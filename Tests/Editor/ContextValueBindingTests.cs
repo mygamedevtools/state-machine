@@ -75,9 +75,9 @@ namespace MyGameDevTools.StateMachine.Tests
             return machine.ActiveState == 1;
         }
 
-        List<StateMachineCompiler.Diagnostic> Diagnose()
+        List<StateMachineDiagnostic> Diagnose()
         {
-            var diagnostics = new List<StateMachineCompiler.Diagnostic>();
+            var diagnostics = new List<StateMachineDiagnostic>();
             StateMachineCompiler.Compile(_graph, invokeBuilders: false, diagnostics);
             return diagnostics;
         }
@@ -145,7 +145,7 @@ namespace MyGameDevTools.StateMachine.Tests
         {
             Compare(_graph.CreateVariable("Mana", 0), 3, ConditionComparison.Equal);
 
-            List<StateMachineCompiler.Diagnostic> diagnostics = Diagnose();
+            List<StateMachineDiagnostic> diagnostics = Diagnose();
             Assert.IsTrue(diagnostics.Any(d => d.Message.Contains("'Mana' isn't a value of RecordingValues")), string.Join("\n", diagnostics));
         }
 
@@ -154,7 +154,7 @@ namespace MyGameDevTools.StateMachine.Tests
         {
             Compare(_graph.CreateVariable("Health", 0f), 3f, ConditionComparison.Equal);
 
-            List<StateMachineCompiler.Diagnostic> diagnostics = Diagnose();
+            List<StateMachineDiagnostic> diagnostics = Diagnose();
             Assert.IsTrue(diagnostics.Any(d => d.Message.Contains("declares it as a Int32")), string.Join("\n", diagnostics));
         }
 
