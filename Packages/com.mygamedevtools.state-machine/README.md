@@ -266,13 +266,17 @@ class CharacterFsm : StateMachineGraph<CharacterContext> { }
 
 Converting from a selection keeps the transitions that crossed its edge, but attaches them to the box, which
 changes what they mean. Check each one: an incoming transition now enters through the sub-machine's Entry, and an
-outgoing one now fires from every state inside (see below).
+outgoing one now fires from every state inside (see below). From code, `MoveIntoSubMachine` does the conversion
+and keeps what each transition meant (see [Authoring from code](#authoring-from-code)).
 
 Inside a sub-machine:
 
 - **Entry** (required) picks where it starts, the same way the root Entry does, with an Always fallback. Its
-  rules choose where a caller lands, for example by reading a context value: entering Climb at the top edge starts
-  in Descend, anywhere else in Grab.
+  rules choose where a caller lands. **Entered From** routes by the state the transition left, with no game code:
+  `Entry → Descend: Entered From "Ledge"` with `Entry → Grab: Always` starts a climb entered from Ledge in Descend,
+  and in Grab from anywhere else. Add it from the Add Condition menu, which lists the states outside the
+  sub-machine under **Entered From**. It names the state left even through nested Entries. Entry's rules can
+  also read a context value, or, in your own conditions, `info.Previous`, the state being left.
 - **Any State** (optional) applies only to the states inside this sub-machine.
 - **Exit** leaves the sub-machine. Rename Exit nodes to tell them apart, such as **Top** and **Drop**. Exits are
   red, with an arrow leaving a bracket; the box itself is teal on its parent's canvas.
@@ -321,6 +325,11 @@ inside a sub-machine runs no hooks. In hooks, `info.Previous` and `info.Next` ar
 transition, and `info.TicksInState` counts time in the sub-machine. A custom Entry on the root canvas gives the
 whole machine hooks, from `Start` to `Stop`. Give a custom Entry its own `[State]` attribute, as above, so the Add
 menu lists it by its own name.
+
+**Blackboard.** Each sub-machine has a Blackboard of its own, and its conditions use its variables, not the root's:
+that's how Graph Toolkit's subgraphs work. A variable binds to a context value by name, so a copy on a
+sub-machine's Blackboard reads the same value as the root's. On an empty spot of the sub-machine's canvas, the
+menu's **Add Context Values** creates every one it doesn't have yet.
 
 **Ticks In Sub-Machine** counts how long a sub-machine has been active, without resetting as its states change: on
 a box's transition or its Any State, that sub-machine's time; on a state's own transition, the time of the
@@ -461,6 +470,8 @@ each other. When fixed-input is installed, an extra assembly compiles itself in 
   transition whose only condition is Exited Via naming it, or has two, of which only the first is ever taken;
 - Exited Via with no Exit picked, naming a deleted Exit or another box's, or used anywhere but on a box's
   transition;
+- Entered From with no state picked, naming a deleted state or one inside its own sub-machine, or used anywhere
+  but on a sub-machine's Entry;
 - Ticks In Sub-Machine on an Entry, where the sub-machine hasn't started;
 - an empty rule, which never fires;
 - Always mixed with other conditions in one rule;
@@ -468,12 +479,28 @@ each other. When fixed-input is installed, an extra assembly compiles itself in 
 - a variable comparison whose variable isn't a context value, or has the wrong type.
 
 While the graph's window is open, Graph Toolkit also prints each new marker to the console once, prefixed
-with the asset path. The importer doesn't repeat them, so each problem is reported once, and an empty new graph
-reports nothing.
+with the asset path.
 
-**In the console.** The importer reports what only running your code can find: a `Build()` that throws or
-returns null, or a runtime object that isn't `[Serializable]`, as errors, and a When Done transition on a state
-whose runtime class overrides neither `Progress` nor `IsDone`, so never finishes, as a warning.
+**In the console.** The importer logs every error, prefixed with the asset path and, inside a sub-machine,
+its path, such as `in 'Climb › Ledge':`. An error means something was left out of the compiled asset, or that
+it can't start, so a graph saved with one, or reimported with one after a package upgrade, is never silent.
+While the window is open, an error can therefore show twice: once as Graph Toolkit's marker, once from the
+import. Structural warnings stay on the graph. A new graph that has only its Entry and Any State reports
+nothing.
+
+The importer also reports what only running your code can find: a `Build()` that throws or returns null, or a
+runtime object that isn't `[Serializable]`, as errors, and a When Done transition on a state whose runtime class
+overrides neither `Progress` nor `IsDone`, so never finishes, as a warning.
+
+**From code.** `graph.Validate()`, or `StateMachineGraph.Validate(path)`, returns everything the importer
+finds, warnings included, without importing. Each `StateMachineDiagnostic` has its `Message`, `IsError`,
+`SubMachine` path and the Graph Toolkit object it's on. A test can keep a graph clean:
+
+```csharp
+[Test]
+public void PlayerGraph_HasNoErrors() =>
+    Assert.IsEmpty(StateMachineGraph.Validate("Assets/Characters/Player.charfsm").Where(d => d.IsError));
+```
 
 **At runtime, in the editor and development builds.** Overlapping siblings are named once each (rule 5), and a
 machine that can't start says why, naming the asset.
@@ -571,6 +598,55 @@ fixed-input is installed. Its art comes from Unity's 3D Game Kit under the Unity
 `Samples/EllenStateMachine/3D Game Kit License.md`. The materials use the built-in Standard shader, and importing the
 sample into a URP or HDRP project offers to upgrade them.
 
+## Authoring from code
+
+Graph Toolkit's API builds most of a graph: `AddState`, `Connect`, a transition's rules and their conditions, and
+Blackboard variables. `StateMachineAuthoring` adds what it leaves out, as extension methods. Make each edit inside
+the canvas's undo recording, as with `AddState`, then save the graph:
+
+```csharp
+graph.UndoBeginRecordStateMachine("Add Climb");
+IState climb = graph.AddSubMachine("Climb", new Vector2(400, 0));        // an empty box
+graph.UndoEndRecordStateMachine();
+
+var inside = ((ISubgraphState)climb).GetSubgraphAsStateMachine();
+inside.UndoBeginRecordStateMachine("Exits");
+var top = new Exit();
+top.Rename("Top");                                                         // saved, unlike State.Title
+inside.AddState(top);
+inside.UndoEndRecordStateMachine();
+
+var ticks = new TicksInStateCondition { Value = 1 };
+root.Add(ticks);                                                           // in a rule first, then
+ticks.SetComparison(ConditionComparison.GreaterOrEqual);                   // Ticks In State ≥ 1
+
+StateMachineDatabase.SaveStateMachine(graph);
+```
+
+**Moving states into a sub-machine.** `MoveIntoSubMachine` does what **Create Local Subgraph** does on a selection,
+then the rewiring the window leaves to you, so the graph does exactly what it did:
+
+```csharp
+SubMachineMove move = graph.MoveIntoSubMachine(new[] { hang, shimmy, climbOver }, "Ledge", new Vector2(600, 0));
+foreach (string note in move.Notes)
+    Debug.LogWarning(note);                                                // anything it couldn't keep exactly
+StateMachineDatabase.SaveStateMachine(graph);
+```
+
+- Transitions between the moved states move with them, conditions and all.
+- A transition from a moved state to one outside now leads to an Exit named after its target, with the same
+  rules, and the box routes that Exit there with Exited Via. It still fires only from its own state.
+- A transition into a moved state now enters the box. The new Entry leads to that state with Always, or, when
+  callers led to different states, routes each one with Entered From. `Notes` names any way in it can't tell
+  apart, such as one from Any State.
+- Variable conditions keep working: the sub-machine's Blackboard gets a copy of each variable they use.
+
+Moving boxes isn't supported yet, and the moved states get new IDs. Call it outside an undo recording: it records
+its own steps.
+
+These reach toolkit internals that the graph window's own commands use. The package keeps them working with each
+Editor it supports, and its tests fail if an update renames one.
+
 ## Known issues (Unity 6000.7 beta)
 
 These are in Graph Toolkit, not this package:
@@ -578,10 +654,12 @@ These are in Graph Toolkit, not this package:
 - Opening a graph window can occasionally throw a `NullReferenceException` inside the toolkit
   (`PublicDatabaseProviderImp.get_AvailableVariableTypes`), seen on the first window opened after the Editor
   starts and while an asset is being imported. The window works anyway, and reopening it is clean.
-- A state title set from code isn't saved. Titles renamed in the graph are.
+- Setting `State.Title` from code isn't saved, and on a state the toolkit has numbered, such as "Exit (1)", it
+  doesn't change. Use the package's `state.Rename(title)` (see [Authoring from code](#authoring-from-code)).
 - Saving a graph that has a sub-machine logs "The type … SubgraphStateModelImp is being serialized by
   [SerializeReference], but is missing the [Serializable] attribute". The graph saves and loads correctly.
-- There's no public API to create a sub-machine from code; authors create them in the window.
+- The toolkit's state machine API has no public way to create a sub-machine, or to set a condition's
+  comparison. The package's authoring API does both through the toolkit's internals.
 - Saving a graph writes each Blackboard variable's type with CoreCLR's assembly name, such as `System.Int32,
   System.Private.CoreLib`. On every script reload, the toolkit's `GraphObjectStartupMigrator` rewrites graph files
   on disk to Mono's name, `System.Int32, mscorlib`. Both forms load the same type. Commit graphs in the `mscorlib`
