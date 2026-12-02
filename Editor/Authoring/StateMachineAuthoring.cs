@@ -59,15 +59,16 @@ namespace MyGameDevTools.StateMachine.Editor
         /// <item>A transition from a moved state to one outside now leads to an Exit named after its target, with the
         /// same rules, and the box routes that Exit to the target with Exited Via. It still fires only from the state
         /// it was drawn from, and the chain to the target is still one transition.</item>
-        /// <item>A transition into a moved state now enters the box. The new Entry leads to that state with Always, or,
-        /// when callers led to different states, routes each caller with Entered From, and leads to the first
-        /// one's state with Always. <see cref="SubMachineMove.Notes"/> names any way in Entered From can't tell apart,
-        /// such as one from Any State.</item>
+        /// <item>A transition into a moved state now enters the box, in the same place in its caller's list. The new
+        /// Entry leads to that state with Always, or, when callers led to different states, routes each caller with
+        /// Entered From, and leads to the first one's state with Always. A way in Entered From can't tell apart, such
+        /// as one of a caller's several ways to different states, or one from Any State, an Entry or a box, gets its
+        /// own route with Entered Via.</item>
         /// <item>Variable conditions keep working: the sub-machine's Blackboard gets a variable of the same name for
         /// each, which binds to the same context value.</item>
         /// <item>Every state keeps the order of its transitions, which is their priority, inside the box and out. The
-        /// toolkit's move would sort a moved state's transitions by target, put a transition into the box last, and
-        /// drop a second transition between the same two moved states.</item>
+        /// toolkit's move would sort a moved state's transitions by target, put the transitions into the box last,
+        /// in an order of its own, and drop a second transition between the same two moved states.</item>
         /// </list>
         /// <para>
         /// The moved states get new IDs, and so do transitions redrawn to keep their order. Call it outside any undo recording: it records its own steps, so undoing it

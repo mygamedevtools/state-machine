@@ -510,6 +510,103 @@ namespace MyGameDevTools.StateMachine.Tests
             AssertReported(Diagnose(), "which is inside 'Climb'", isError: false, context: wrong);
         }
 
+        static NamedState Find(GraphStateMachine machine, string logName) =>
+            machine.GetStates().OfType<NamedState>().First(s => s.Option<string>(NamedState.NameOption) == logName);
+
+        [Test]
+        public void EnteredVia_RoutesASubMachinesEntry_ByTheTransitionIntoItsBox()
+        {
+            (IState climbBox, GraphStateMachine climb) = BuildTraversal();
+            Entry entry = climb.GetStates().OfType<Entry>().Single();
+            ITransition pull = Connect(_graph, Find(_graph, "Walk"), climbBox, Flag("pull")); // Walk's second way into Climb
+            ITransition viaPull = Connect(climb, entry, Find(climb, "Over"), new EnteredViaCondition { Value = pull.ID });
+            Assert.IsFalse(Diagnose().Any(d => ReferenceEquals(d.Context, viaPull)), string.Join("\n", Diagnose()));
+
+            StateMachineAsset asset = Import();
+            var context = new RecordingContext();
+            var machine = new RuntimeStateMachine<RecordingContext>(asset, context);
+            machine.Start(0);
+            machine.Tick(0);
+            context.Flags.Add("climb");
+            machine.Tick(1);
+            Assert.AreEqual("Hang", LogName(asset, machine.ActiveState), "Entered through Walk → Climb [climb]: Entry's Always.");
+
+            context.Flags.Clear();
+            context.Flags.Add("down");
+            machine.Tick(2);
+            context.Flags.Clear();
+            context.Flags.Add("pull");
+            machine.Tick(3);
+            Assert.AreEqual("Fall", LogName(asset, machine.ActiveState), "Fall doesn't lead into Climb.");
+
+            var pulling = new RuntimeStateMachine<RecordingContext>(asset, new RecordingContext());
+            pulling.Start(0);
+            pulling.Tick(0);
+            pulling.Context.Flags.Add("pull");
+            pulling.Tick(1);
+            Assert.AreEqual("Over", LogName(asset, pulling.ActiveState), "Entered through Walk → Climb [pull].");
+        }
+
+        [Test]
+        public void EnteredVia_OffersTheTransitionsIntoTheBox_NumberedWhenAStateHasSeveral()
+        {
+            (IState climbBox, GraphStateMachine climb) = BuildTraversal();
+            NamedState walk = Find(_graph, "Walk");
+            Connect(_graph, walk, climbBox, Flag("pull"));
+            Connect(_graph, Find(_graph, "Fall"), climbBox, Flag("climb"));
+
+            List<EnteredViaCondition.Candidate> candidates = EnteredViaCondition.Candidates((StateMachineGraph)climb);
+
+            CollectionAssert.AreEquivalent(
+                new[] { $"{walk.Title} → Climb #1", $"{walk.Title} → Climb #2", $"{Find(_graph, "Fall").Title} → Climb" },
+                candidates.Select(c => c.Label));
+        }
+
+        [Test]
+        public void EnteredVia_NamingADeletedTransition_IsSkipped()
+        {
+            (IState climbBox, GraphStateMachine climb) = BuildTraversal();
+            NamedState fall = Find(_graph, "Fall");
+            ITransition gone = Connect(_graph, fall, climbBox, Flag("climb"));
+            UnityEngine.Hash128 id = gone.ID;
+            _graph.UndoBeginRecordStateMachine("Disconnect");
+            _graph.Disconnect(fall, climbBox);
+            _graph.UndoEndRecordStateMachine();
+            ITransition wrong = Connect(climb, climb.GetStates().OfType<Entry>().Single(), Find(climb, "Over"), new EnteredViaCondition { Value = id });
+
+            AssertReported(Diagnose(), "names a transition that was deleted or redrawn", isError: false, context: wrong);
+        }
+
+        [Test]
+        public void EnteredVia_OnTheRootEntry_IsSkipped()
+        {
+            (IState climbBox, _) = BuildTraversal();
+            ITransition into = _graph.GetStates().OfType<NamedState>().SelectMany(s => s.GetOutgoingTransitions()).First(t => t.ToState == climbBox);
+            ITransition wrong = Connect(_graph, _graph.GetStates().OfType<Entry>().Single(), Named(_graph, "Run"), new EnteredViaCondition { Value = into.ID });
+
+            AssertReported(Diagnose(), "this Entry runs when the machine starts", isError: false, context: wrong);
+        }
+
+        [Test]
+        public void AnEntryRule_AnEarlierOneAlwaysTakesFirst_IsReported()
+        {
+            (IState climbBox, GraphStateMachine climb) = BuildTraversal();
+            Entry entry = climb.GetStates().OfType<Entry>().Single();
+            NamedState walk = Find(_graph, "Walk");
+            ITransition walkIn = walk.GetOutgoingTransitions().First(t => t.ToState == climbBox);
+            ITransition narrower = Connect(climb, entry, Find(climb, "Over"), new EnteredFromCondition { Value = walk.ID }, Flag("up"));
+            ITransition fromWalk = Connect(climb, entry, Find(climb, "Over"), new EnteredFromCondition { Value = walk.ID });
+            ITransition sameWay = Connect(climb, entry, Find(climb, "Hang"), new EnteredFromCondition { Value = walk.ID });
+            ITransition walksWay = Connect(climb, entry, Find(climb, "Hang"), new EnteredViaCondition { Value = walkIn.ID }, Flag("up"));
+
+            List<StateMachineDiagnostic> diagnostics = Diagnose();
+
+            Assert.IsFalse(diagnostics.Any(d => ReferenceEquals(d.Context, narrower) || ReferenceEquals(d.Context, fromWalk)),
+                "A narrower rule first is fine, and so is the catch-all after it.\n" + string.Join("\n", diagnostics));
+            AssertReported(diagnostics, "is never taken", isError: false, context: sameWay);
+            AssertReported(diagnostics, "is never taken", isError: false, context: walksWay);
+        }
+
         [Test]
         public void AddContextValues_OnASubMachinesCanvas_GivesItVariablesItsConditionsBind()
         {

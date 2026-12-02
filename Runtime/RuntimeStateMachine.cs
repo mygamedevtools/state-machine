@@ -43,6 +43,10 @@ namespace MyGameDevTools.StateMachine
         int _lastTransitionCount;
         int _takenCount;
         int _exitingVia = StateInfo.None;
+
+        /// <summary>The transition the chain took last, and, while a sub-machine's Entry resolves, the one that entered it.</summary>
+        Hash128 _lastTaken;
+        Hash128 _enteringVia;
         string _owner;
         UnityEngine.Object _debugContext;
 
@@ -327,9 +331,21 @@ namespace MyGameDevTools.StateMachine
                     {
                         int subMachine = target.Index;
                         keep = Math.Min(keep, subMachines[subMachine].Depth);
-                        // Entry's rules may route by where the transition came from: the state it leaves.
+                        // Entry's rules may route by where the transition came from: the state it leaves, or the
+                        // transition that entered the sub-machine, the one the chain took last.
                         var entryInfo = new StateInfo(info.Tick, info.EnteredTick, _active, StateInfo.None);
-                        if (!TryPick(typed, subMachines[subMachine].Entry, entryInfo, StateInfo.None, PickSource.Entry, subMachine, out target))
+                        _enteringVia = _lastTaken;
+                        bool entered;
+                        try
+                        {
+                            entered = TryPick(typed, subMachines[subMachine].Entry, entryInfo, StateInfo.None, PickSource.Entry, subMachine, out target);
+                        }
+                        finally
+                        {
+                            _enteringVia = default;
+                        }
+
+                        if (!entered)
                             throw new InvalidOperationException(
                                 $"'{_asset.name}': sub-machine '{subMachines[subMachine].Name}' was entered, but no Entry rule passed and its Entry has no Always fallback.");
                         break;
@@ -478,6 +494,9 @@ namespace MyGameDevTools.StateMachine
                     // While a transition resolves, the state it leaves is still the active one; on Start there's none.
                     return n.Leaf == _active;
 
+                case ConditionNodeKind.EnteredVia:
+                    return _enteringVia.isValid && _asset.EnteredVia[n.Leaf] == _enteringVia;
+
                 case ConditionNodeKind.And:
                 {
                     if (n.Count == 0)
@@ -541,10 +560,12 @@ namespace MyGameDevTools.StateMachine
         {
             _lastTransitionCount = 0;
             _takenCount = 0;
+            _lastTaken = default;
         }
 
         void Record(Hash128 transitionId)
         {
+            _lastTaken = transitionId;
             if (_lastTransitionCount < _lastTransitions.Length)
                 _lastTransitions[_lastTransitionCount++] = transitionId;
         }
