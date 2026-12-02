@@ -266,8 +266,10 @@ class CharacterFsm : StateMachineGraph<CharacterContext> { }
 
 Converting from a selection keeps the transitions that crossed its edge, but attaches them to the box, which
 changes what they mean. Check each one: an incoming transition now enters through the sub-machine's Entry, and an
-outgoing one now fires from every state inside (see below). From code, `MoveIntoSubMachine` does the conversion
-and keeps what each transition meant (see [Authoring from code](#authoring-from-code)).
+outgoing one now fires from every state inside (see below). It also changes priority: a moved state's transitions
+are sorted by target, an incoming one goes to the end of its caller's list, and a second transition between the
+same two moved states is dropped. From code, `MoveIntoSubMachine` does the conversion and keeps what each
+transition meant (see [Authoring from code](#authoring-from-code)).
 
 Inside a sub-machine:
 
@@ -640,8 +642,10 @@ StateMachineDatabase.SaveStateMachine(graph);
   callers led to different states, routes each one with Entered From. `Notes` names any way in it can't tell
   apart, such as one from Any State.
 - Variable conditions keep working: the sub-machine's Blackboard gets a copy of each variable they use.
+- Every state keeps the order of its transitions, so their priority is unchanged, inside the box and out.
 
-Moving boxes isn't supported yet, and the moved states get new IDs. Call it outside an undo recording: it records
+Moving boxes isn't supported yet. The moved states get new IDs, and so do transitions the move redraws to keep
+their order. Call it outside an undo recording: it records
 its own steps.
 
 These reach toolkit internals that the graph window's own commands use. The package keeps them working with each

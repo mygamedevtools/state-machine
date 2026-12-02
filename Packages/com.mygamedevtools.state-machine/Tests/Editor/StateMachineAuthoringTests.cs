@@ -156,6 +156,9 @@ namespace MyGameDevTools.StateMachine.Tests
         {
             NamedState state = Add(_graph, new NamedState());
             Assert.IsTrue(state.GetOptionByName(NamedState.NameOption).TrySetValue(logName));
+            _graph.UndoBeginRecordStateMachine("Rename");
+            state.Rename(logName); // so an Exit named after it reads the same
+            _graph.UndoEndRecordStateMachine();
             return state;
         }
 
@@ -257,6 +260,168 @@ namespace MyGameDevTools.StateMachine.Tests
             Assert.AreEqual(2, move.Box.GetOutgoingTransitions().Count(), "One route per exit.");
             Assert.IsTrue(move.Box.GetOutgoingTransitions().All(t => ((IGroupCondition)t.GetRule(0).RootCondition).Get(0) is ExitedViaCondition));
             CollectionAssert.AreEqual(new[] { "Hang", "Over" }, move.States.Select(s => ((NamedState)s).Option<string>(NamedState.NameOption)));
+        }
+
+        /// <summary>
+        /// A ledge whose order matters, shaped like the case Graph Toolkit's move reorders. Walk leads into the ledge
+        /// ahead of Approach, which reads the same input. Right's transitions are mixed: Over, then Drop outside, then
+        /// Hang with two rules (the second reads Health), then Left (reads Speed). The toolkit's move would sort them
+        /// by target, Hang first and the way out last.
+        /// </summary>
+        (NamedState[] moved, NamedState walk, NamedState right) BuildShimmy()
+        {
+            Entry entry = Add(_graph, new Entry());
+            NamedState walk = Named("Walk");
+            NamedState approach = Named("Approach");
+            NamedState drop = Named("Drop");
+            NamedState hang = Named("Hang");
+            NamedState left = Named("Left");
+            NamedState right = Named("Right");
+            NamedState over = Named("Over");
+            _graph.UndoBeginRecordStateMachine("Variables");
+            IVariable health = _graph.CreateVariable("Health", 0, VariableKind.Local);
+            IVariable speed = _graph.CreateVariable("Speed", 0f, VariableKind.Local);
+            _graph.UndoEndRecordStateMachine();
+
+            Connect(_graph, entry, walk, new AlwaysCondition());
+            Connect(_graph, walk, hang, Flag("grab"));
+            Connect(_graph, walk, approach, Flag("grab")); // shadowed by Walk → Hang
+            Connect(_graph, hang, right, Flag("right"));
+
+            Connect(_graph, right, over, Flag("up"));
+            Connect(_graph, right, drop, Flag("drop"));
+            ITransition toHang = Connect(_graph, right, hang, Flag("hand"));
+            _graph.UndoBeginRecordStateMachine("Second rule");
+            toHang.AddRule();
+            ((IGroupCondition)toHang.GetRule(1).RootCondition).Add(Condition.CreateVariableCondition(health, 3, ConditionComparison.Less));
+            _graph.UndoEndRecordStateMachine();
+            Connect(_graph, right, left, Flag("left"), Condition.CreateVariableCondition(speed, 1f, ConditionComparison.GreaterOrEqual));
+
+            Connect(_graph, over, right, Flag("back"));
+            Connect(_graph, left, right, Flag("back"));
+            Connect(_graph, drop, walk, Flag("land"));
+            return (new[] { hang, left, right, over }, walk, right);
+        }
+
+        /// <summary>Each step sets the context, ticks once, and records where the machine landed.</summary>
+        string[] RunShimmy()
+        {
+            StateMachineDatabase.SaveStateMachine(_graph);
+            AssetDatabase.ImportAsset(_path, ImportAssetOptions.ForceUpdate);
+            var context = new RecordingContext { Health = 10 };
+            var machine = new RuntimeStateMachine<RecordingContext>((StateMachineAsset)AssetDatabase.LoadMainAssetAtPath(_path), context);
+            var landed = new System.Collections.Generic.List<string>();
+            machine.Start(0);
+            machine.Tick(0);
+            uint tick = 1;
+            void Step(params string[] flags)
+            {
+                context.Flags.Clear();
+                context.Flags.UnionWith(flags);
+                machine.Tick(tick++);
+                landed.Add(Active(machine));
+            }
+
+            Step("grab");                                                 // Walk → Hang, ahead of Approach
+            Step("right");                                                // Hang → Right
+            Step("up", "hand");                                           // Right → Over, ahead of Hang
+            Step("back");                                                 // Over → Right
+            Step("drop", "hand");                                         // Right → Drop, ahead of Hang
+            Step("land");                                                 // Drop → Walk
+            Step("grab");                                                 // Walk → Hang
+            Step("right");                                                // Hang → Right
+            context.Speed = 1f;
+            Step("drop", "left");                                         // Right → Drop, ahead of Left
+            Step("land");
+            Step("grab");
+            Step("right");
+            Step("left");                                                 // Right → Left: Speed ≥ 1
+            Step("back");                                                 // Left → Right
+            context.Health = 2;
+            Step();                                                       // Right → Hang: Health < 3
+            return landed.ToArray();
+        }
+
+        static string Describe(IState from) => string.Join(", ", from.GetOutgoingTransitions().Select(t =>
+            $"{(t.ToState is NamedState named ? named.Option<string>(NamedState.NameOption) : t.ToState.Title)} ({t.RuleCount})"));
+
+        [Test]
+        public void MoveIntoSubMachine_WhenTheToolkitReordersTransitions_StillRebindsTheirVariables()
+        {
+            (NamedState[] moved, _, _) = BuildShimmy();
+            string[] before = RunShimmy();
+
+            SubMachineMove move = _graph.MoveIntoSubMachine(moved, "Ledge", new Vector2(400f, 0f));
+
+            CollectionAssert.AreEquivalent(new[] { "Health", "Speed" }, move.Inside.GetVariables().Select(v => v.Name));
+            Assert.IsEmpty(_graph.Validate(), string.Join("\n", _graph.Validate()));
+            CollectionAssert.AreEqual(before, RunShimmy(), "The graph after the move.");
+        }
+
+        [Test]
+        public void MoveIntoSubMachine_KeepsEachStatesTransitionOrder()
+        {
+            (NamedState[] moved, NamedState walk, _) = BuildShimmy();
+            string[] before = RunShimmy();
+            CollectionAssert.AreEqual(
+                new[] { "Hang", "Right", "Over", "Right", "Drop", "Walk", "Hang", "Right", "Drop", "Walk", "Hang", "Right", "Left", "Right", "Hang" },
+                before, "The graph before the move.");
+
+            SubMachineMove move = _graph.MoveIntoSubMachine(moved, "Ledge", new Vector2(400f, 0f));
+
+            Assert.AreEqual("Ledge (1), Approach (1)", Describe(walk), "Walk still tries the ledge first.");
+            Assert.AreEqual("Over (1), Drop (1), Hang (2), Left (1)", Describe(move.States[2]), "Right keeps its order, its way out included.");
+            CollectionAssert.AreEqual(before, RunShimmy(), "The graph after the move.");
+        }
+
+        [Test]
+        public void MoveIntoSubMachine_KeepsASecondTransitionBetweenTheSameStates()
+        {
+            Entry entry = Add(_graph, new Entry());
+            NamedState walk = Named("Walk");
+            NamedState drop = Named("Drop");
+            NamedState hang = Named("Hang");
+            NamedState over = Named("Over");
+            Connect(_graph, entry, walk, new AlwaysCondition());
+            Connect(_graph, walk, hang, Flag("grab"));
+            Connect(_graph, hang, over, Flag("up"));
+            Connect(_graph, hang, drop, Flag("drop"));
+            Connect(_graph, hang, over, Flag("hand"));   // a second Hang → Over
+            Connect(_graph, hang, drop, Flag("fall"));   // a second way out to Drop
+            Connect(_graph, over, hang, Flag("back"));
+            Connect(_graph, drop, walk, Flag("land"));
+            Assert.AreEqual("Over (1), Drop (1), Over (1), Drop (1)", Describe(hang));
+
+            string[] Run()
+            {
+                StateMachineDatabase.SaveStateMachine(_graph);
+                AssetDatabase.ImportAsset(_path, ImportAssetOptions.ForceUpdate);
+                var context = new RecordingContext();
+                var machine = new RuntimeStateMachine<RecordingContext>((StateMachineAsset)AssetDatabase.LoadMainAssetAtPath(_path), context);
+                var landed = new System.Collections.Generic.List<string>();
+                machine.Start(0);
+                machine.Tick(0);
+                uint tick = 1;
+                foreach (string flag in new[] { "grab", "hand", "back", "fall", "land" })
+                {
+                    context.Flags.Clear();
+                    context.Flags.Add(flag);
+                    machine.Tick(tick++);
+                    landed.Add(Active(machine));
+                }
+
+                return landed.ToArray();
+            }
+
+            string[] before = Run();
+            CollectionAssert.AreEqual(new[] { "Hang", "Over", "Hang", "Drop", "Walk" }, before, "The graph before the move.");
+
+            SubMachineMove move = _graph.MoveIntoSubMachine(new IState[] { hang, over }, "Ledge", new Vector2(400f, 0f));
+
+            Assert.AreEqual("Over (1), Drop (1), Over (1), Drop (1)", Describe(move.States[0]));
+            Assert.AreEqual(1, move.Inside.GetStates().Count(s => s is Exit), "Both ways out share Drop's Exit.");
+            Assert.IsEmpty(_graph.Validate(), string.Join("\n", _graph.Validate()));
+            CollectionAssert.AreEqual(before, Run(), "The graph after the move.");
         }
 
         [Test]
