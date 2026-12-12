@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.1](https://github.com/mygamedevtools/state-machine/compare/0.6.0...0.6.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* update known issues for the final Unity 6000.7 release ([#15](https://github.com/mygamedevtools/state-machine/issues/15)) ([464fb04](https://github.com/mygamedevtools/state-machine/commit/464fb041c95fa38cb31d430de41f268b1ea2863d))
+
 # [0.6.0](https://github.com/mygamedevtools/state-machine/compare/0.5.1...0.6.0) (2026-12-02)
 
 
