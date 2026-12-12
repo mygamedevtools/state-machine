@@ -12,6 +12,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/mygamedevtools/state-machine/actions/workflows/test.yml"><img src="https://github.com/mygamedevtools/state-machine/actions/workflows/test.yml/badge.svg" alt="Tests"></a>
   <a href="https://github.com/mygamedevtools/state-machine/actions/workflows/release.yml"><img src="https://github.com/mygamedevtools/state-machine/actions/workflows/release.yml/badge.svg" alt="Release"></a>
   <a href="https://github.com/semantic-release/semantic-release"><img src="https://img.shields.io/badge/semantic--release-angular-e10079?logo=semantic-release" alt="semantic-release"></a>
 </p>

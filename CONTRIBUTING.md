@@ -70,7 +70,7 @@ If you have an idea for a new feature, open an issue and describe the feature in
 
 The host project stores binary assets (models, images, audio) with [Git LFS](https://git-lfs.com), as `.gitattributes` lists. The package folder and the README images are the exceptions: they stay in plain git, binaries included, because releases publish the package from a split of its folder that leaves `.gitattributes` behind, and anything rendering the README from raw files can't follow an LFS pointer. Keep new binaries in the package small. Unity's text assets, animation clips included, stay in plain git.
 
-Tests run in CI only when started by hand for now: Unity 6000.7 has no final release with a game-ci image yet. Run them in the Editor before submitting a change.
+Tests run in CI on every pull request that changes the project or the package, on the latest Unity 6000.7 release. Run them in the Editor before submitting a change.
 
 This repository is a Unity project that hosts the package, so the tests have somewhere to run. Open the repository root in Unity 6000.7 or newer: the package needs the Graph Toolkit state machine API, which starts there.
 
