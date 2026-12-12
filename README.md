@@ -81,6 +81,9 @@ machine API, and no other packages.
 
 To pin a version, use its tag instead of the branch: `https://github.com/mygamedevtools/state-machine.git#upm/<version>`.
 
+> [!IMPORTANT]
+> Unity 6.7 only accepts packages from Unity, the Asset Store and your own organizations by default, so the Package Manager window blocks the tarball install above, even though it is signed. To allow it, open the `Package Manager` page of the project settings, enable `Advanced` under `Security`, set `Allow packages that have` to `Valid Signatures`, and click `Apply`.
+
 > [!NOTE]
 > The sample, including its 3D Game Kit art, is not imported with the package. Import **Ellen State Machine** from
 > the package's `Samples` tab in the Package Manager when you want it. It requires
