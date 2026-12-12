@@ -6,7 +6,7 @@ const facts = [
   { label: <Translate id="homepage.proof.license">License</Translate>, value: "MIT" },
   {
     label: <Translate id="homepage.proof.unity">Unity</Translate>,
-    value: <Translate id="homepage.proof.unity.value">6.7+ (beta)</Translate>,
+    value: <Translate id="homepage.proof.unity.value">6.7+</Translate>,
   },
   {
     label: <Translate id="homepage.proof.dependencies">Dependencies</Translate>,

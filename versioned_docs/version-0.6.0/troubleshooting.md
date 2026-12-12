@@ -103,7 +103,7 @@ The fixed-input integration installs its clock only when no custom clock is in p
 
 ## Known issues in Graph Toolkit
 
-These are in Graph Toolkit in the Unity `6000.7` beta, not in this package:
+These are in Graph Toolkit in Unity `6000.7`, not in this package:
 
 * **A `NullReferenceException` when opening a graph window.** It's thrown inside the toolkit (`PublicDatabaseProviderImp.get_AvailableVariableTypes`), on the first window opened after the Editor starts and while an asset is being imported. The window works anyway, and reopening it is clean.
 * **A state title set from code isn't saved.** Titles renamed in the graph are. Use the package's [`Rename`](./advanced-usage/authoring-from-code.md#titles) instead.
