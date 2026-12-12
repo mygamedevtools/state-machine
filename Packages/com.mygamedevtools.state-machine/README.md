@@ -662,9 +662,10 @@ its own steps.
 These reach toolkit internals that the graph window's own commands use. The package keeps them working with each
 Editor it supports, and its tests fail if an update renames one.
 
-## Known issues (Unity 6000.7 beta)
+## Known issues (Unity 6000.7)
 
-These are in Graph Toolkit, not this package:
+These are in Graph Toolkit, not this package. Last checked in 6000.7.0f1, except the two
+that need a graph window open (the exception below, and graphs flagged as unsaved), which were seen in the beta:
 
 - Opening a graph window can occasionally throw a `NullReferenceException` inside the toolkit
   (`PublicDatabaseProviderImp.get_AvailableVariableTypes`), seen on the first window opened after the Editor
