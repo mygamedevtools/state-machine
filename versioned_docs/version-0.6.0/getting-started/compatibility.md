@@ -9,13 +9,14 @@ description: Unity versions and packages compatible with My State Machine.
 
 The minimum supported Unity Version is `6000.7`, the first release with Graph Toolkit's state machine API.
 
-:::warning[Unity 6000.7 is in beta]
+:::info[Graph Toolkit]
 Graph Toolkit's state machine editor is new in `6000.7`, and a few of its rough edges show through. They are in the toolkit, not in this package. See [Known issues](../troubleshooting.md#known-issues-in-graph-toolkit).
 :::
 
 :::info[Package Signing]
 Release tarballs are signed with [UPM package signing](https://docs.unity3d.com/6000.3/Documentation/Manual/upm-signature.html), which the **Package Manager** verifies.
-Check the [installation guide](./installation.mdx) to see which installation methods are signed.
+Unity 6.7 also blocks packages from other organizations by default, so the tarball needs a project setting changed first.
+Check the [installation guide](./installation.mdx) to see which installation methods are signed, and how to allow them.
 :::
 
 ## Versioning

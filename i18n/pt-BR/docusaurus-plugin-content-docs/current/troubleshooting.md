@@ -103,7 +103,7 @@ A integração com o fixed-input só instala o seu relógio quando não há nenh
 
 ## Problemas conhecidos no Graph Toolkit {/* #known-issues-in-graph-toolkit */}
 
-Estes problemas estão no Graph Toolkit do beta do Unity `6000.7`, não neste pacote:
+Estes problemas estão no Graph Toolkit do Unity `6000.7`, não neste pacote:
 
 * **Uma `NullReferenceException` ao abrir uma janela de grafo.** Ela é lançada dentro do toolkit (`PublicDatabaseProviderImp.get_AvailableVariableTypes`), na primeira janela aberta depois que o Editor inicia e enquanto um asset está sendo importado. A janela funciona mesmo assim, e reabri-la não gera erro.
 * **Um título de estado definido por código não é salvo.** Títulos renomeados no grafo são. Use o [`Rename`](./advanced-usage/authoring-from-code.md#titles) do pacote no lugar.
